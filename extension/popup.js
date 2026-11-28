@@ -1,5 +1,5 @@
 // Popup: holt freigegebene Bewerbungen vom lokalen Backend und startet das Ausfüllen im aktiven Tab.
-const API = "http://localhost:8000";
+const API = "http://127.0.0.1:8000"; // Backend lauscht nur auf IPv4
 const $ = (id) => document.getElementById(id);
 let apps = [];
 

@@ -157,7 +157,8 @@ def _reusable_research(s: Session, job_id: int, language: str) -> dict | None:
                      .order_by(InterviewSession.id.desc())).all():
         created = iv.created_at if iv.created_at.tzinfo else iv.created_at.replace(tzinfo=since.tzinfo)
         r = json.loads(iv.research_json or "{}")
-        if r and created >= since:
+        # nur Recherchen mit echten Suchtreffern wiederverwenden
+        if r and r.get("search_hits", 0) > 0 and created >= since:
             return r
     return None
 

@@ -59,6 +59,9 @@ def _search(job: dict, language: str) -> list[dict]:
 
 def run(job: dict, profile_brief: str, language: str) -> dict:
     hits = _search(job, language)
+    if not hits:  # DuckDuckGo drosselt zeitweise komplett -> einmal kurz warten und neu versuchen
+        time.sleep(6)
+        hits = _search(job, language)
     prompt = (
         f"SPRACHE: {'Deutsch' if language == 'de' else 'Englisch'}\n\n"
         f"STELLENANZEIGE:\nTitel: {job.get('title')}\nUnternehmen: {job.get('company')}\nOrt: {job.get('location')}\n"

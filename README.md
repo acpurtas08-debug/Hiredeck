@@ -18,6 +18,11 @@ Voraussetzungen: Python 3.11+, Node 18+, Git, Google Chrome.
 
 Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe über die Web Speech API). Mikrofon erlauben, Headset empfohlen. Ohne Mikrofon geht der Modus „Nur Text“.
 
+## Vor der Demo
+
+- Funktionstest aller Bereiche (Go/No-Go, ca. 30 s): `.venv\Scripts\python.exe scripts\demo_check.py --llm`
+- Ablauf, Plan B und Folienmaterial: [`docs/demo-drehbuch.md`](docs/demo-drehbuch.md)
+
 ## Chrome-Erweiterung
 
 1. Im Cockpit Unterlagen generieren, prüfen und **freigeben**.
