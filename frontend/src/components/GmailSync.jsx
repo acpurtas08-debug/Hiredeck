@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Loader2, Mail, RefreshCw, Unplug } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Inbox, Loader2, Mail, RefreshCw, Unplug } from "lucide-react";
 import { Button } from "./ui.jsx";
 import { api } from "../api.js";
 
@@ -92,6 +92,27 @@ export default function GmailSync({ apps, onStatusChanged }) {
     }
   };
 
+  const unassigned = mails.filter((m) => !m.application_id && m.company).length;
+
+  const importMails = async () => {
+    setBusy("import");
+    setError("");
+    try {
+      const r = await api.post("/api/mail/import");
+      setMsg(
+        r.created.length
+          ? `${r.created.length} Bewerbung(en) übernommen: ${r.created.map((c) => `${c.company} (${c.status})`).join(", ")}`
+          : "Mails den bestehenden Bewerbungen zugeordnet."
+      );
+      onStatusChanged?.();
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
   const disconnect = async () => {
     if (!confirm("Gmail-Verbindung trennen? (Token wird lokal gelöscht)")) return;
     setSt(await api.post("/api/mail/disconnect"));
@@ -132,6 +153,11 @@ export default function GmailSync({ apps, onStatusChanged }) {
               {mails.length} Mails
             </Button>
             <Button variant="ghost" icon={Unplug} className="px-2 py-1 text-xs" onClick={disconnect} title="Trennen" />
+            {unassigned > 0 && (
+              <Button variant="secondary" icon={Inbox} loading={busy === "import"} onClick={importMails} title="Bewerbungen, die du vor dem Cockpit verschickt hast">
+                {unassigned} ins Kanban übernehmen
+              </Button>
+            )}
             <Button icon={RefreshCw} loading={busy === "sync"} onClick={sync}>
               Jetzt synchronisieren
             </Button>

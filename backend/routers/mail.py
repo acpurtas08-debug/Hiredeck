@@ -35,6 +35,12 @@ def sync(days: int = 90):
     return res
 
 
+@router.post("/import")
+def import_mails():
+    """Bewerbungen aus Mails ohne Zuordnung ins Kanban übernehmen (z. B. vor dem Cockpit verschickte)."""
+    return mail_sync.import_unassigned()
+
+
 @router.get("")
 def list_mails(application_id: int | None = None, limit: int = 50):
     with Session(engine) as s:

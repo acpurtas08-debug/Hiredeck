@@ -7,7 +7,7 @@ import base64
 import json
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlmodel import Session, select
@@ -240,3 +240,66 @@ def sync(days: int = 90, limit: int = 150) -> dict:
         return result
     finally:
         _sync_lock.release()
+
+
+# ---------------------------------------------------------------- Import früherer Bewerbungen
+def _mail_date(m: Mail) -> datetime:
+    from email.utils import parsedate_to_datetime
+
+    try:
+        dt = parsedate_to_datetime(m.received_at)
+    except (TypeError, ValueError):
+        dt = m.created_at
+    # einheitlich naiv in UTC, sonst scheitert das Sortieren an gemischten Zeitzonen-Angaben
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
+def _role_title(company: str, mails: list[Mail]) -> str:
+    """Stellentitel aus Betreff/Zusammenfassung ableiten (ein kurzer LLM-Aufruf pro Firma)."""
+    info = [{"betreff": m.subject, "zusammenfassung": m.summary} for m in mails]
+    try:
+        res = llm.generate(
+            f"Firma: {company}\nMails: {json.dumps(info, ensure_ascii=False)}\n\n"
+            'Wie heisst die Stelle, um die es geht? Nur was aus den Mails hervorgeht, sonst "Bewerbung". '
+            'Antworte als JSON: {"title": "..."}',
+            json_mode=True, temperature=0.0, fast=True, max_retries=3,
+        )
+        return (res.get("title") or "Bewerbung").strip()[:120]
+    except llm.LLMError:
+        return "Bewerbung"
+
+
+def import_unassigned() -> dict:
+    """Legt für relevante Mails ohne Bewerbung je Firma eine Bewerbung an (Status aus der neuesten Mail)."""
+    created = []
+    with Session(engine, expire_on_commit=False) as s:
+        mails = s.exec(select(Mail).where(Mail.relevant == True, Mail.application_id == None)).all()  # noqa: E711,E712
+        groups: dict[str, list[Mail]] = {}
+        for m in mails:
+            if m.company:
+                groups.setdefault(mail_classifier.company_key(m.company), []).append(m)
+        apps = _apps(s)
+        for key, group in groups.items():
+            group.sort(key=_mail_date)
+            latest = group[-1]
+            # existiert schon eine Bewerbung bei dieser Firma? -> nur verknüpfen
+            existing = next((a for a in apps if mail_classifier.company_key(a["company"]) == key), None)
+            if existing:
+                app_id = existing["id"]
+            else:
+                job = Job(company=latest.company, title=_role_title(latest.company, group), portal="gmail",
+                          dedup_key=f"gmail|{key}", description="Aus Gmail übernommen.",
+                          posted_at=_mail_date(group[0]).date().isoformat())
+                s.add(job)
+                s.commit()
+                status = TARGET.get(latest.category, "Abgeschickt")
+                app = Application(job_id=job.id, status=status)
+                s.add(app)
+                s.commit()
+                app_id = app.id
+                created.append({"company": job.company, "title": job.title, "status": status, "mails": len(group)})
+            for m in group:
+                m.application_id = app_id
+                s.add(m)
+            s.commit()
+    return {"created": created}
