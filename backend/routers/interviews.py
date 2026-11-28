@@ -75,6 +75,8 @@ def _out(iv: InterviewSession, j: Job | None) -> dict:
     d["plan"] = json.loads(iv.plan_json or "{}")
     d["transcript"] = json.loads(iv.transcript_json or "[]")
     d["report"] = json.loads(iv.report_json or "{}")
+    # Einzelbewertungen ohne Freitext (für Radar-Diagramm und Zeitachse im Bericht)
+    d["evals"] = [{k: e.get(k) for k in ("turn", "phase", "question", "scores")} for e in json.loads(iv.evals_json or "[]")]
     d["job"] = j.model_dump(exclude={"description", "research_json"}) if j else None
     return d
 

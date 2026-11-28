@@ -18,7 +18,7 @@ Antworte ausschließlich mit JSON:
   "next_round": "ja" | "knapp" | "nein",
   "summary": "3-4 Sätze Gesamteindruck",
   "phase_grades": [{"phase": "<Titel>", "grade": 5.0, "comment": "1-2 Sätze"}],
-  "criteria": {"structure": 0, "content": 0, "technical": 0, "persuasiveness": 0},
+  "criteria": {"structure": 0, "content": 0, "technical": 0, "persuasiveness": 0, "conciseness": 0},
   "strengths": ["3-4 konkrete Stärken"],
   "weaknesses": ["3-4 konkrete Schwächen"],
   "technical_errors": [{"question": "", "issue": "", "correct": ""}],

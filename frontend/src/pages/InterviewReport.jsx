@@ -4,8 +4,10 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Lightbulb, ListChecks
 import { Button, Card, ErrorBox } from "../components/ui.jsx";
 import { api } from "../api.js";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer } from "recharts";
 
-const CRIT = { structure: "Struktur", content: "Inhalt", technical: "Fachlich", persuasiveness: "Überzeugungskraft" };
+const CRIT = { structure: "Struktur", content: "Inhalt", technical: "Fachwissen", persuasiveness: "Überzeugung", conciseness: "Kürze" };
+const avgScore = (s) => { const v = Object.values(s || {}).filter((x) => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 const gradeColor = (g) => (g >= 5 ? "text-ok-text" : g >= 4 ? "text-warn" : "text-err");
 const barColor = (v) => (v >= 7 ? "bg-ok" : v >= 5 ? "bg-[#D97706]" : "bg-err");
@@ -31,6 +33,16 @@ export default function InterviewReport() {
 
   const next = { ja: ["Nächste Runde: ja", "bg-emerald-100 text-ok-text"], knapp: ["Nächste Runde: knapp", "bg-amber-100 text-warn"], nein: ["Nächste Runde: eher nein", "bg-rose-100 text-err"] }[r.next_round] || ["", ""];
   const names = (iv.plan?.interviewers || []).map((p) => p.name);
+  // Kriterien: Bericht, fehlende (z. B. Kürze bei älteren Berichten) aus den Einzelbewertungen
+  const evals = iv.evals || [];
+  const crit = Object.fromEntries(Object.keys(CRIT).map((k) => {
+    if (r.criteria?.[k] != null) return [k, r.criteria[k]];
+    const v = evals.map((e) => e.scores?.[k]).filter((x) => typeof x === "number");
+    return [k, v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null];
+  }).filter(([, v]) => v != null));
+  const tmax = Math.max(r.duration_s || 0, ...(iv.transcript || []).map((t) => t.t || 0), 1);
+  const timeline = evals.map((e) => ({ t: iv.transcript?.[e.turn]?.t || 0, s: avgScore(e.scores), phase: e.phase, q: e.question }))
+    .filter((p) => p.s != null).map((p) => ({ ...p, x: Math.min(98, Math.max(2, (p.t / tmax) * 100)) }));
 
   return (
     <>
@@ -67,8 +79,19 @@ export default function InterviewReport() {
             </div>
           </Card>
           <Card title="Kriterien (Ø aller Antworten)" className="lg:col-span-2">
+            <div className="grid items-center gap-4 md:grid-cols-[260px_1fr]">
+            <div className="h-[230px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={Object.keys(CRIT).map((k) => ({ k: CRIT[k], v: crit[k] ?? 0 }))} outerRadius="72%">
+                  <PolarGrid stroke="var(--color-line)" />
+                  <PolarAngleAxis dataKey="k" tick={{ fontSize: 11, fill: "var(--color-muted)" }} />
+                  <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
+                  <Radar dataKey="v" stroke="#6366F1" fill="#6366F1" fillOpacity={0.25} strokeWidth={2} isAnimationActive />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
             <div className="space-y-3">
-              {Object.entries(r.criteria || {}).map(([k, v]) => (
+              {Object.entries(crit).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-3 text-sm">
                   <span className="w-36 text-ink-2">{CRIT[k] || k}</span>
                   <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-chip">
@@ -78,9 +101,28 @@ export default function InterviewReport() {
                 </div>
               ))}
             </div>
+            </div>
             <p className="mt-4 text-sm leading-relaxed text-ink-2">{r.summary}</p>
           </Card>
         </div>
+
+        {timeline.length > 0 && (
+          <Card title="Zeitachse des Interviews" action={<span className="flex gap-3 text-[11px] text-muted"><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-ok" />stark</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#D97706]" />mittel</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-err" />schwach</span></span>}>
+            <div className="relative h-16">
+              <div className="absolute inset-x-0 top-7 h-1 rounded-full bg-chip" />
+              {timeline.map((p, i) => (
+                <div key={i} className="group absolute top-4" style={{ left: `calc(${p.x}% - 9px)` }}>
+                  <div className={`h-[18px] w-[18px] rounded-full border-2 border-white shadow ${p.s >= 7 ? "bg-ok" : p.s >= 5 ? "bg-[#D97706]" : "bg-err"}`} />
+                  <div className="pointer-events-none absolute bottom-6 left-1/2 z-10 hidden w-64 -translate-x-1/2 rounded-lg bg-ink px-3 py-2 text-[12px] text-white shadow-lg group-hover:block">
+                    <div className="font-semibold">{p.phase} · {p.s.toFixed(1)}/10</div>
+                    <div className="mt-0.5 text-white/80">{p.q}</div>
+                  </div>
+                  <div className="num mt-1 -ml-1 text-[10px] text-muted">{Math.floor(p.t / 60)}:{String(Math.round(p.t % 60)).padStart(2, "0")}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Noten pro Phase">

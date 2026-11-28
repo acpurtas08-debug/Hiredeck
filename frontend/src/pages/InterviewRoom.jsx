@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Gauge, Loader2, Mic, MicOff, Pause, Play, Send, Settings2, Square, X } from "lucide-react";
 import AgentRun from "../components/agent/AgentRun.jsx";
 import { newRunId } from "../lib/runs.js";
+import Stage3D from "../components/room/Stage3D.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { api } from "../api.js";
 import { createRecognizer, createSpeechQueue, loadVoices, pickVoices, recognitionSupported, watchVoice } from "../lib/speech.js";
@@ -16,7 +17,7 @@ const ACKS = {
 };
 
 const SETTINGS_KEY = "interview_settings";
-const DEFAULTS = { rate: 1.12, silenceMs: 800, interrupt: false, debug: false };
+const DEFAULTS = { rate: 1.12, silenceMs: 800, interrupt: false, debug: false, room3d: true, webcam: true };
 const loadSettings = () => {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
@@ -45,6 +46,8 @@ export default function InterviewRoom() {
   const [error, setError] = useState("");
   const [pttDown, setPttDown] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
+  const [stage, setStage] = useState({ state: "loading", progress: 0 }); // 3D-Avatare: loading | ready | failed
+  const stageRef = useRef(null);
   const [showSettings, setShowSettings] = useState(false);
   const [timing, setTiming] = useState(null); // letzte Latenzmessung
   const [timings, setTimings] = useState([]);
@@ -84,6 +87,7 @@ export default function InterviewRoom() {
     }).catch((e) => setError(e.message));
     return () => {
       queueRef.current?.cancel();
+    stageRef.current?.stopAll();
       recRef.current?.stop();
       voiceWatchRef.current?.();
     };
@@ -99,6 +103,12 @@ export default function InterviewRoom() {
     return () => clearInterval(t);
   }, [status]);
 
+  useEffect(() => {
+    if (stage.state !== "loading" || !settings.room3d) return undefined;
+    const t = setTimeout(() => setStage((s) => (s.state === "loading" ? { state: "failed", progress: 0 } : s)), 45000);
+    return () => clearTimeout(t);
+  }, [stage.state, settings.room3d]);
+
   const plan = iv?.plan;
   const interviewers = plan?.interviewers || [];
 
@@ -111,6 +121,7 @@ export default function InterviewRoom() {
   /** Neue Warteschlange für einen Interviewer-Beitrag. */
   const newQueue = () => {
     queueRef.current?.cancel();
+    stageRef.current?.stopAll();
     const q = createSpeechQueue({ rate: settingsRef.current.rate, language: ivRef.current?.language });
     queueRef.current = q;
     return q;
@@ -132,6 +143,7 @@ export default function InterviewRoom() {
         if (turnRef.current !== token) return;
         setTalking(true);
         setSpokenTo(base);
+        stageRef.current?.speak(speaker, text, settingsRef.current.rate);
         onStart?.();
       },
       onBoundary: (i) => {
@@ -143,6 +155,7 @@ export default function InterviewRoom() {
         if (turnRef.current !== token) return;
         setTalking(false);
         setSpokenTo(base + text.length);
+        stageRef.current?.stop(speaker);
       },
     });
   };
@@ -151,6 +164,7 @@ export default function InterviewRoom() {
   const finish = useCallback(async () => {
     turnRef.current += 1;
     queueRef.current?.cancel();
+    stageRef.current?.stopAll();
     recRef.current?.stop();
     stopVoiceWatch();
     setStatus("finishing");
@@ -195,6 +209,7 @@ export default function InterviewRoom() {
     if (statusRef.current !== "speaking") return;
     turnRef.current += 1;
     queueRef.current?.cancel();
+    stageRef.current?.stopAll();
     setSpokenTo(1e9);
     if (lastDoneRef.current) finish();
     else startListening();
@@ -312,7 +327,7 @@ export default function InterviewRoom() {
             lastSpeakerRef.current = sp;
             setPhase(ev.phase);
             if (turnRef.current === token) {
-              setMood({ speaker: sp, value: ev.reaction });
+              setMood({ speaker: sp, value: ev.reaction, t: Date.now() });
               // Panel: die andere Person nickt mit, wenn die Antwort gut war
               if (ev.reaction === "positiv") setNods((n) => n.map((x) => x + 1));
             }
@@ -368,6 +383,7 @@ export default function InterviewRoom() {
     try {
       const res = await api.post(`/api/interviews/${id}/start`);
       setWaiting(false);
+      stageRef.current?.greet(); // Interviewer schaut auf und grüsst
       playTurn(res);
     } catch (e) {
       setWaiting(false);
@@ -381,6 +397,7 @@ export default function InterviewRoom() {
     if (statusRef.current === "speaking") {
       turnRef.current += 1;
       queueRef.current?.cancel();
+    stageRef.current?.stopAll();
       statusRef.current = "listening";
     }
     if (statusRef.current === "listening") submit(typed);
@@ -389,6 +406,7 @@ export default function InterviewRoom() {
   const pause = () => {
     turnRef.current += 1;
     queueRef.current?.cancel();
+    stageRef.current?.stopAll();
     recRef.current?.stop();
     stopVoiceWatch();
     setTalking(false);
@@ -449,6 +467,7 @@ export default function InterviewRoom() {
     return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
   };
 
+  const use3d = settings.room3d && stage.state !== "failed";
   const avatarState = (i) => {
     if (status === "speaking") {
       if (i === speakerIdx) return talking ? "speaking" : waiting ? "thinking" : "listening";
@@ -465,7 +484,7 @@ export default function InterviewRoom() {
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
       {/* Kopfzeile: Firma, Phasen, Timer, Steuerung */}
-      <header className="flex items-center gap-6 border-b border-white/10 px-8 py-4">
+      <header className="relative z-20 flex items-center gap-6 border-b border-white/10 bg-black/30 px-8 py-4 backdrop-blur-md">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{iv.job?.company}</div>
           <div className="truncate text-xs text-slate-400">{iv.job?.title}</div>
@@ -514,8 +533,23 @@ export default function InterviewRoom() {
       </header>
 
       {/* Bühne */}
-      <main className="flex flex-1 flex-col items-center justify-center gap-10 px-8">
-        <div className="flex items-end justify-center gap-16">
+      <main className={`relative flex flex-1 flex-col items-center gap-10 px-8 ${use3d ? "justify-end pb-6" : "justify-center"}`}>
+        {use3d && (
+          <Stage3D
+            ref={stageRef}
+            interviewers={interviewers}
+            language={iv.language}
+            states={interviewers.map((_, i) => avatarState(i))}
+            moodState={mood}
+            nods={nods}
+            speakerIdx={speakerIdx}
+            intro
+            onProgress={(v) => setStage((s) => ({ ...s, progress: v }))}
+            onReady={() => setStage({ state: "ready", progress: 1 })}
+            onFail={() => setStage({ state: "failed", progress: 0 })}
+          />
+        )}
+        {!use3d && <div className="flex items-end justify-center gap-16">
           {interviewers.map((p, i) => (
             <Avatar
               key={i}
@@ -532,10 +566,10 @@ export default function InterviewRoom() {
               size={interviewers.length > 1 ? 220 : 260}
             />
           ))}
-        </div>
+        </div>}
 
         {/* Untertitel */}
-        <div className="min-h-[96px] w-full max-w-3xl text-center">
+        <div className={`relative z-10 min-h-[96px] w-full max-w-3xl text-center ${use3d && status !== "intro" ? "rounded-2xl bg-black/45 px-7 py-4 backdrop-blur-md" : ""} ${use3d && status === "intro" ? "rounded-2xl bg-black/40 px-8 py-6 backdrop-blur-md" : ""}`}>
           {status === "intro" ? (
             <div className="space-y-5">
               <p className="text-lg text-slate-300">
@@ -557,9 +591,14 @@ export default function InterviewRoom() {
                   </button>
                 ))}
               </div>
+              {use3d && stage.state === "loading" && (
+                <p className="text-sm text-slate-400">
+                  3D-Raum und Avatare werden geladen … <span className="font-mono">{Math.round(stage.progress * 100)} %</span>
+                </p>
+              )}
               <button
                 onClick={start}
-                disabled={waiting}
+                disabled={waiting || (use3d && stage.state === "loading")}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-8 py-3 text-base font-semibold shadow-lg shadow-indigo-500/30 hover:bg-indigo-400 disabled:opacity-60"
               >
                 {waiting && <Loader2 size={16} className="animate-spin" />} Interview starten
@@ -582,15 +621,19 @@ export default function InterviewRoom() {
 
       {/* Kandidaten-Bereich */}
       {status !== "intro" && (
-        <footer className="border-t border-white/10 bg-black/20 px-8 py-5">
+        <footer className="relative z-20 border-t border-white/10 bg-black/40 px-8 py-5 backdrop-blur-md">
           <div className="mx-auto flex max-w-4xl items-center gap-5">
             <div className="flex w-56 shrink-0 items-center gap-3 text-sm">
               {status === "listening" && (
                 <>
-                  <span className="relative flex h-3 w-3">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
-                  </span>
+                  {mode !== "text" ? (
+                    <MicWave />
+                  ) : (
+                    <span className="relative flex h-3 w-3">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                      <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-400" />
+                    </span>
+                  )}
                   <span className="text-emerald-300">
                     {mode === "auto" ? "Sie sind dran – sprechen Sie" : mode === "ptt" ? (pttDown ? "Aufnahme läuft …" : "Leertaste halten zum Sprechen") : "Antwort eintippen"}
                   </span>
@@ -674,6 +717,8 @@ export default function InterviewRoom() {
       )}
       {status === "intro" && error && <p className="pb-6 text-center text-sm text-rose-300">{error}</p>}
 
+      {settings.webcam && !["intro", "finishing"].includes(status) && <SelfView />}
+
       {/* Bericht wird erstellt: Live-Schritte des Bewertungs-Agenten */}
       {status === "finishing" && reportRun && (
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/80 p-6 backdrop-blur-sm">
@@ -741,10 +786,89 @@ function SettingsPanel({ settings, setSettings }) {
           <span className="block text-[11px] text-slate-500">Interviewer verstummt, sobald Sie reden. Nur mit Headset – über Lautsprecher hört das Mikrofon die Stimme selbst.</span>
         </span>
       </label>
+      <label className="flex items-start gap-2.5">
+        <input type="checkbox" checked={settings.room3d} onChange={(e) => set("room3d", e.target.checked)} className="mt-0.5 accent-indigo-400" />
+        <span>
+          <span className="text-slate-200">3D-Raum mit Avataren</span>
+          <span className="block text-[11px] text-slate-500">Aus = schlanker 2D-Avatar (schwächere Laptops). Wirkt nach Neuladen der Seite.</span>
+        </span>
+      </label>
+      <label className="flex items-center gap-2.5">
+        <input type="checkbox" checked={settings.webcam} onChange={(e) => set("webcam", e.target.checked)} className="accent-indigo-400" />
+        <span className="text-slate-200">Eigene Kamera einblenden (Bild-im-Bild)</span>
+      </label>
       <label className="flex items-center gap-2.5">
         <input type="checkbox" checked={settings.debug} onChange={(e) => set("debug", e.target.checked)} className="accent-indigo-400" />
         <span className="text-slate-200">Debug: Latenz anzeigen</span>
       </label>
+    </div>
+  );
+}
+
+/** Wellenform des eigenen Mikrofons, während man spricht. */
+function MicWave() {
+  const ref = useRef(null);
+  useEffect(() => {
+    let raf;
+    let ctx;
+    let stream;
+    let stopped = false;
+    navigator.mediaDevices?.getUserMedia({ audio: true }).then((s) => {
+      if (stopped) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 256;
+      ctx.createMediaStreamSource(s).connect(an);
+      const data = new Uint8Array(an.frequencyBinCount);
+      const cv = ref.current;
+      const g = cv.getContext("2d");
+      const draw = () => {
+        an.getByteFrequencyData(data);
+        g.clearRect(0, 0, cv.width, cv.height);
+        const bars = 14;
+        for (let i = 0; i < bars; i++) {
+          const v = data[2 + i * 3] / 255;
+          const h = Math.max(3, v * cv.height);
+          g.fillStyle = `rgba(52,211,153,${0.45 + v * 0.55})`;
+          g.fillRect(i * 4, (cv.height - h) / 2, 2.5, h);
+        }
+        raf = requestAnimationFrame(draw);
+      };
+      draw();
+    }).catch(() => {});
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((t) => t.stop());
+      ctx?.close();
+    };
+  }, []);
+  return <canvas ref={ref} width={56} height={22} className="shrink-0" aria-hidden />;
+}
+
+/** Eigene Webcam unten rechts – wie bei Zoom. */
+function SelfView() {
+  const ref = useRef(null);
+  const [ok, setOk] = useState(true);
+  useEffect(() => {
+    let stream;
+    let stopped = false;
+    navigator.mediaDevices?.getUserMedia({ video: { width: 320, height: 240 } }).then((s) => {
+      if (stopped) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      if (ref.current) ref.current.srcObject = s;
+    }).catch(() => setOk(false));
+    return () => {
+      stopped = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+  if (!ok) return null;
+  return (
+    <div className="fixed right-6 bottom-28 z-30 w-52 overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl">
+      <video ref={ref} autoPlay muted playsInline className="aspect-[4/3] w-full -scale-x-100 object-cover" />
+      <div className="absolute bottom-1.5 left-2 text-[11px] font-medium text-white/80 drop-shadow">Sie</div>
     </div>
   );
 }

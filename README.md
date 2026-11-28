@@ -20,6 +20,16 @@ Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe
 
 Im Interview-Raum (Zahnrad oben rechts): Sprechtempo, Sprechpause bis „Antwort fertig“ (Standard 800 ms), Unterbrechen durch Sprechen (nur mit Headset) und Debug-Anzeige der Latenz. Begrüssung und Firmenvorstellung werden schon bei der Vorbereitung erzeugt; danach streamt Gemini satzweise, und der Interviewer reagiert sofort mit einer kurzen Bestätigung.
 
+## 3D-Interview-Raum
+
+Meetingraum (React Three Fiber, prozedural: Skyline, Glastisch, Licht, Bloom, Tiefenschärfe) mit 3D-Avataren über [TalkingHead](https://github.com/met4citizen/TalkingHead) (MIT). Lip-Sync zur kostenlosen Chrome-Sprachausgabe (speechSynthesis). Unter Zahnrad → „3D-Raum mit Avataren“ abschaltbar (dann 2D-Avatar), ebenso das Webcam-Bild-im-Bild.
+
+Avatar-Quellen (Beispiel-Avatare aus dem TalkingHead-Repo, `frontend/public/avatars/`):
+- `brunette.glb` – erstellt mit Ready Player Me, Lizenz [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (nur nicht-kommerziell)
+- `avatarsdk.glb` – erstellt mit Avatar SDK / MetaPerson, nur nicht-kommerzielle Nutzung
+
+Beide nur für dieses nicht-kommerzielle Uni-Projekt verwenden.
+
 ## Interview-Vorbereitung
 
 Sidebar → „Interview-Vorbereitung“ (oder „Vorbereiten“ im Stellen-Radar bzw. „Interview vorbereiten“ in der Bewerbung): Recherche-, Briefing-, Faktencheck-, Fragen- und Story-Agent arbeiten live sichtbar. Jede Firmenaussage trägt eine Quelle (Link + Datum); was nicht belegt ist, wird entfernt bzw. als „Nicht gefunden – im Interview nachfragen“ markiert. Fortschritt steigt mit abgehakten Fragen, Lernkarten, Geschichten und Checkliste. Export als PDF.
