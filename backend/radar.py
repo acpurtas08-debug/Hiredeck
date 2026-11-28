@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from sqlmodel import Session, select
 
 import events
+import runs
 import llm
 import profile_store
 from agents import matcher
@@ -30,7 +31,7 @@ def status(tracker_id: int) -> dict:
     return RUNS.get(tracker_id, {"state": "idle"})
 
 
-def start(tracker_id: int, rescore: bool = False) -> dict:
+def start(tracker_id: int, rescore: bool = False, run_id: str = "") -> dict:
     with _lock:
         if RUNS.get(tracker_id, {}).get("state") == "running":
             return RUNS[tracker_id]
@@ -45,7 +46,13 @@ def start(tracker_id: int, rescore: bool = False) -> dict:
             "portals": {},
             "started_at": utcnow().isoformat(),
         }
-    threading.Thread(target=_run, args=(tracker_id, rescore), daemon=True).start()
+    with Session(engine) as s:
+        t = s.get(Tracker, tracker_id)
+        name = t.name if t else "Tracker"
+    run = runs.start("radar", f"Stellen-Scan „{name}“", run_id or None, link="/stellen", agent="Radar")
+    RUNS[tracker_id]["run_id"] = run.id
+    runs.thread(_run, (tracker_id, rescore), run)
+    runs.bind(None)
     return RUNS[tracker_id]
 
 
@@ -72,9 +79,11 @@ def _run(tracker_id: int, rescore: bool) -> None:
                 events.log("Matcher", f"{st['scored']} Stellen bewertet, {st.get('top', 0)} davon mit Score ≥ 80", "/stellen")
         st["state"] = "done"
         st["step"] = "Fertig"
+        runs.finish(f"{st['new']} neue Stellen · {st['scored']} bewertet · {st.get('top', 0)} Top-Treffer")
     except Exception as e:  # noqa: BLE001
         st["state"] = "error"
         st["step"] = f"Abgebrochen: {e}"
+        runs.fail(str(e))
     st["finished_at"] = utcnow().isoformat()
 
 
@@ -83,8 +92,11 @@ def _search_portal(portal: str, keywords: list[str], locations: list[str], contr
     src = SOURCES[portal]
     info = st["portals"][portal]
     results = []
-    for loc in locations:
-        for kw in keywords:
+    combos = [(kw, loc) for loc in locations for kw in keywords]
+    with runs.step(f"{src['label']}: durchsuche {len(combos)} Suche(n)", kind="scan", agent="Radar") as step:
+        for n, (kw, loc) in enumerate(combos, 1):
+            if len(combos) > 1:
+                step.progress(f"{src['label']}: „{kw}“ in {loc} ({n}/{len(combos)})")
             try:
                 res = src["search"](kw, loc, contract, RESULTS_PER_SEARCH)
             except Exception as e:  # noqa: BLE001  Portal blockt -> überspringen, andere laufen weiter
@@ -93,7 +105,11 @@ def _search_portal(portal: str, keywords: list[str], locations: list[str], contr
                 continue
             results += res
             info["found"] += len(res)
-    info["state"] = "fehler" if info["errors"] and not info["found"] else "fertig"
+        info["state"] = "fehler" if info["errors"] and not info["found"] else "fertig"
+        if info["state"] == "fehler":
+            step.fail("Portal blockt – übersprungen")
+        else:
+            step.done(f"{len(results)} Stellen")
     return results
 
 
@@ -114,7 +130,7 @@ def _search(s: Session, t: Tracker, st: dict) -> None:
 
     # Portale parallel abfragen; geschrieben wird nur im Haupt-Thread (SQLite)
     with ThreadPoolExecutor(max_workers=len(portals) or 1) as pool:
-        futures = {pool.submit(_search_portal, p, keywords, locations, t.contract_type, st): p for p in portals}
+        futures = {runs.submit(pool, _search_portal, p, keywords, locations, t.contract_type, st): p for p in portals}
         for fut in as_completed(futures):
             results = fut.result()
             st["found"] += len(results)
@@ -131,6 +147,8 @@ def _search(s: Session, t: Tracker, st: dict) -> None:
             s.commit()
             running = [v["label"] for v in st["portals"].values() if v["state"] == "läuft"]
             st["step"] = f"Warte auf {', '.join(running)} …" if running else "Suche abgeschlossen"
+    with runs.step("Dubletten-Abgleich über alle Portale (Firma + Titel + Ort)", agent="Radar") as step:
+        step.done(f"{st['new']} neu, {st['found'] - st['new']} bekannt oder doppelt")
 
 
 def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:
@@ -145,6 +163,15 @@ def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:
     st["to_score"] = len(jobs)
     brief = matcher.profile_brief(profile, goals)
     ctx = tracker_context(t)
+    failures = 0
+    if not jobs:
+        return
+    with runs.step(f"Matcher bewertet {len(jobs)} Stellen gegen dein Profil", kind="think", agent="Matcher") as step:
+        _score_batches(s, jobs, brief, ctx, st, step)
+        step.done(f"{st['scored']} bewertet, {st.get('top', 0)} mit Score ≥ 80")
+
+
+def _score_batches(s, jobs, brief, ctx, st, step) -> None:
     failures = 0
     for i in range(0, len(jobs), matcher.BATCH_SIZE):
         batch = jobs[i : i + matcher.BATCH_SIZE]
@@ -168,3 +195,4 @@ def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:
                 s.add(j)
         s.commit()
         st["scored"] += len(batch)
+        step.progress(f"Matcher bewertet Stellen … {st['scored']}/{len(jobs)}")

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Gauge, Loader2, Mic, MicOff, Pause, Play, Send, Settings2, Square, X } from "lucide-react";
+import AgentRun from "../components/agent/AgentRun.jsx";
+import { newRunId } from "../lib/runs.js";
 import Avatar from "../components/Avatar.jsx";
 import { api } from "../api.js";
 import { createRecognizer, createSpeechQueue, loadVoices, pickVoices, recognitionSupported, watchVoice } from "../lib/speech.js";
@@ -46,6 +48,7 @@ export default function InterviewRoom() {
   const [showSettings, setShowSettings] = useState(false);
   const [timing, setTiming] = useState(null); // letzte Latenzmessung
   const [timings, setTimings] = useState([]);
+  const [reportRun, setReportRun] = useState(null); // Live-Schritte des Bewertungs-Agenten
 
   const statusRef = useRef(status);
   const elapsedRef = useRef(0);
@@ -154,7 +157,9 @@ export default function InterviewRoom() {
     setTalking(false);
     try {
       await pendingRef.current;
-      const res = await api.post(`/api/interviews/${id}/finish`, { elapsed_s: elapsedRef.current });
+      const rid = newRunId();
+      setReportRun(rid);
+      const res = await api.post(`/api/interviews/${id}/finish`, { elapsed_s: elapsedRef.current, run_id: rid });
       navigate(res.status === "finished" ? `/interview/${id}/bericht` : `/interview/${id}`);
     } catch (e) {
       setError(e.message);
@@ -668,6 +673,13 @@ export default function InterviewRoom() {
         </footer>
       )}
       {status === "intro" && error && <p className="pb-6 text-center text-sm text-rose-300">{error}</p>}
+
+      {/* Bericht wird erstellt: Live-Schritte des Bewertungs-Agenten */}
+      {status === "finishing" && reportRun && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/80 p-6 backdrop-blur-sm">
+          <AgentRun runId={reportRun} size="large" dark collapse={false} title="Bewertungs-Agent schreibt den Bericht" className="w-full max-w-xl" />
+        </div>
+      )}
 
       {/* Debug: Latenz vom Ende der Antwort bis zur hörbaren Reaktion */}
       {settings.debug && (

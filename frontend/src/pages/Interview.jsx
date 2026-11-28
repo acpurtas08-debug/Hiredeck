@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  AlertTriangle, BookOpen, CheckCircle2, ExternalLink, Eye, EyeOff, FileText, Loader2, Mic, Play, Search, Trash2, Users,
+  AlertTriangle, BookOpen, CheckCircle2, ExternalLink, Eye, EyeOff, FileText, Mic, Play, Search, Trash2, Users,
 } from "lucide-react";
 import PageHeader from "../components/PageHeader.jsx";
 import Avatar from "../components/Avatar.jsx";
@@ -10,6 +10,8 @@ import { api } from "../api.js";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { recognitionSupported } from "../lib/speech.js";
 import { Sparkline } from "@/components/dashboard";
+import AgentRun from "../components/agent/AgentRun.jsx";
+import { newRunId } from "../lib/runs.js";
 
 function Segmented({ options, value, onChange }) {
   return (
@@ -59,7 +61,7 @@ export default function Interview() {
     setBusy(true);
     setError("");
     try {
-      const iv = await api.post("/api/interviews", { ...form, job_id: Number(form.job_id) });
+      const iv = await api.post("/api/interviews", { ...form, job_id: Number(form.job_id), run_id: newRunId() });
       navigate(`/interview/${iv.id}`);
     } catch (e) {
       setError(e.message);
@@ -106,7 +108,7 @@ export default function Interview() {
                 </Field>
               </div>
               <div className="flex items-center justify-between rounded-lg bg-page px-4 py-3 text-sm text-ink-2">
-                <span>Recherche und Planung dauern ca. 30–90 Sekunden.</span>
+                <span>Recherche und Planung laufen live sichtbar – jeder Schritt mit Quelle.</span>
                 <Button icon={Search} loading={busy} disabled={!form.job_id} onClick={create}>
                   Interview vorbereiten
                 </Button>
@@ -193,15 +195,6 @@ export default function Interview() {
 }
 
 // ------------------------------------------------------------------ Vorbereitung / Briefing
-const STEPS = ["Stellenanzeige laden", "Recherche-Agent", "Planungs-Agent", "Bereit"];
-
-function stepIndex(text = "") {
-  if (text.startsWith("Bereit")) return 3;
-  if (text.startsWith("Planungs")) return 2;
-  if (text.startsWith("Recherche") || text.startsWith("Research")) return 1;
-  return 0;
-}
-
 function List({ items }) {
   if (!items?.length) return null;
   return (
@@ -220,13 +213,16 @@ export function InterviewPrep() {
   const [error, setError] = useState("");
   const [showQuestions, setShowQuestions] = useState(false);
 
+  const reload = () => api.get(`/api/interviews/${id}`).then(setIv).catch((e) => setError(e.message));
+
   useEffect(() => {
     let timer;
     const load = async () => {
       try {
         const d = await api.get(`/api/interviews/${id}`);
         setIv(d);
-        if (d.status === "preparing") timer = setTimeout(load, 2000);
+        // Fallback, falls der Live-Stream abreisst: alle 5 s nachsehen
+        if (d.status === "preparing") timer = setTimeout(load, 5000);
       } catch (e) {
         setError(e.message);
       }
@@ -258,32 +254,16 @@ export function InterviewPrep() {
       <div className="space-y-6">
         <ErrorBox>{error || (iv.status === "error" && `Vorbereitung fehlgeschlagen: ${iv.error}`)}</ErrorBox>
 
-        {iv.status === "preparing" && (
-          <Card>
-            <div className="py-6">
-              <div className="flex items-center justify-between">
-                {STEPS.map((s, i) => {
-                  const cur = stepIndex(iv.prep_step);
-                  return (
-                    <div key={s} className="flex flex-1 items-center">
-                      <div className="flex flex-col items-center gap-2">
-                        <div
-                          className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-                            i < cur ? "bg-ok text-white" : i === cur ? "bg-accent text-white" : "bg-chip text-muted"
-                          }`}
-                        >
-                          {i < cur ? <CheckCircle2 size={18} /> : i === cur ? <Loader2 size={18} className="animate-spin" /> : i + 1}
-                        </div>
-                        <span className={`text-xs ${i === cur ? "font-semibold text-ink" : "text-muted"}`}>{s}</span>
-                      </div>
-                      {i < STEPS.length - 1 && <div className={`mx-2 mb-6 h-0.5 flex-1 ${i < cur ? "bg-emerald-400" : "bg-slate-200"}`} />}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="mt-6 text-center text-sm text-ink-2">{iv.prep_step}</p>
-            </div>
-          </Card>
+        {iv.run_id && (
+          <AgentRun
+            runId={iv.run_id}
+            size="large"
+            title={`Interview-Vorbereitung für ${job.company}`}
+            doneLabel="Recherche und Planung abgeschlossen"
+            onDone={reload}
+            onError={reload}
+            className={iv.status === "preparing" ? "mx-auto max-w-2xl" : ""}
+          />
         )}
 
         {plan.interviewers && (

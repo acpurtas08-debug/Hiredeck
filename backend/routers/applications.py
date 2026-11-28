@@ -12,6 +12,7 @@ import events
 import settings_store
 import llm
 import profile_store
+import runs
 from agents import writer
 from config import DATA_DIR
 from db import STATUSES, Application, Job, engine, utcnow
@@ -79,20 +80,35 @@ def get_application(app_id: int):
 
 
 @router.post("/{app_id}/generate")
-def generate(app_id: int):
+def generate(app_id: int, run_id: str = ""):
     profile, goals, _ = profile_store.load()
     if not profile:
         raise HTTPException(400, "Kein Profil vorhanden. Bitte zuerst unter „Profil“ den CV analysieren.")
+    with Session(engine) as s:
+        _, j0 = _load(s, app_id)
+        company = j0.company if j0 else "Bewerbung"
+    with runs.running("application", f"Unterlagen für {company}", run_id or None,
+                      link=f"/bewerbungen/{app_id}", agent="Schreiber"):
+        res = _generate(app_id, profile, goals)
+        runs.finish(f"Anschreiben und Lebenslauf für {company} fertig")
+        return res
+
+
+def _generate(app_id: int, profile: dict, goals: dict):
     with Session(engine, expire_on_commit=False) as s:
         a, j = _load(s, app_id)
         if not j:
             raise HTTPException(400, "Zur Bewerbung gehört keine Stelle.")
         # Volltext der Anzeige nachladen (LinkedIn/jobs.ch liefern in der Suche nur Vorschauen)
-        desc = fetch_description(j.portal, j.url, j.description)
-        if desc != j.description:
-            j.description = desc
-            s.add(j)
-            s.commit()
+        with runs.step(f"Lade Stellenanzeige ({j.portal})", kind="fetch", agent="Schreiber") as st:
+            desc = fetch_description(j.portal, j.url, j.description)
+            if desc != j.description:
+                j.description = desc
+                s.add(j)
+                s.commit()
+                if j.url:
+                    runs.source(j.url, f"Stellenanzeige: {j.title}")
+            st.done(f"{len(j.description or '')} Zeichen")
         job = j.model_dump()
         try:
             draft = writer.generate(profile, goals, job)

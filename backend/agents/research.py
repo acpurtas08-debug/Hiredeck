@@ -4,6 +4,7 @@ import re
 import time
 
 import llm
+import webread
 
 MAX_RESULTS = 30
 
@@ -25,55 +26,61 @@ def _search(job: dict, language: str) -> list[dict]:
             f"{company} culture values careers",
         ] + queries
     results, seen = [], set()
-
-    def text_search(d, q):
-        # DuckDuckGo drosselt schnelle Folgeabfragen -> Pause + ein zweiter Versuch
-        for attempt in range(2):
-            try:
-                return list(d.text(q, max_results=6))
-            except Exception:  # noqa: BLE001
-                time.sleep(2.5 * (attempt + 1))
-        return []
-
     try:
         with DDGS() as d:
             for q in queries:
-                for r in text_search(d, re.sub(r"[()/]", " ", q)):
-                    if r.get("href") and r["href"] not in seen:
-                        seen.add(r["href"])
-                        results.append({"query": q, "title": r.get("title"), "snippet": r.get("body"), "url": r["href"]})
+                for r in webread.search(d, q):
+                    if r["url"] not in seen:
+                        seen.add(r["url"])
+                        results.append(r)
                 time.sleep(1.0)
             if job.get("portal") != "demo":
-                try:
-                    for r in d.news(company, max_results=8):
-                        if r.get("url") and r["url"] not in seen:
-                            seen.add(r["url"])
-                            results.append({"query": "news", "title": r.get("title"), "snippet": r.get("body"),
-                                            "url": r["url"], "date": (r.get("date") or "")[:10]})
-                except Exception:  # noqa: BLE001
-                    pass
+                for r in webread.search(d, company, max_results=8, news=True):
+                    if r["url"] not in seen:
+                        seen.add(r["url"])
+                        results.append({**r, "query": "news"})
     except Exception:  # noqa: BLE001
         return results
     return results[:MAX_RESULTS]
 
 
-def run(job: dict, profile_brief: str, language: str) -> dict:
+def _pick_pages(hits: list[dict], job: dict, n: int) -> list[str]:
+    """Welche Treffer lesen wir ganz? Firmenseite und News zuerst, dann Interview-Ratgeber."""
+    company = (job.get("company") or "").lower().split()[0] if job.get("company") else ""
+    def rank(h):
+        dom = webread.domain(h["url"]).lower()
+        return (0 if company and company[:5] in dom else 1 if h.get("query") == "news" else 2)
+    out, doms = [], set()
+    for h in sorted(hits, key=rank):
+        dom = webread.domain(h["url"])
+        if dom not in doms:
+            doms.add(dom)
+            out.append(h["url"])
+        if len(out) >= n:
+            break
+    return out
+
+
+def run(job: dict, profile_brief: str, language: str, read_pages: int = 6) -> dict:
     hits = _search(job, language)
     if not hits:  # DuckDuckGo drosselt zeitweise komplett -> einmal kurz warten und neu versuchen
         time.sleep(6)
         hits = _search(job, language)
+    pages = webread.fetch_many(_pick_pages(hits, job, read_pages)) if hits else []
     prompt = (
         f"SPRACHE: {'Deutsch' if language == 'de' else 'Englisch'}\n\n"
         f"STELLENANZEIGE:\nTitel: {job.get('title')}\nUnternehmen: {job.get('company')}\nOrt: {job.get('location')}\n"
         f"{(job.get('description') or '')[:6000]}\n\n"
         f"PROFIL:\n{profile_brief}\n\n"
-        f"WEBSUCHERGEBNISSE ({len(hits)}):\n{json.dumps(hits, ensure_ascii=False)}"
+        f"WEBSUCHERGEBNISSE ({len(hits)}):\n{json.dumps(hits, ensure_ascii=False)}\n\n"
+        f"GELESENE SEITEN ({len(pages)}, Auszüge):\n{json.dumps(pages, ensure_ascii=False)}"
     )
-    briefing = llm.generate(prompt, system=llm.load_prompt("research"), json_mode=True, temperature=0.3)
+    briefing = llm.generate(prompt, system=llm.load_prompt("research"), json_mode=True, temperature=0.3,
+                            label=f"Erstelle Research-Briefing aus {len(hits)} Treffern und {len(pages)} Seiten")
     briefing["search_hits"] = len(hits)
+    briefing["pages_read"] = [{"url": p["url"], "title": p["title"]} for p in pages]
     briefing["markdown"] = to_markdown(briefing, job)
     return briefing
-
 
 def to_markdown(b: dict, job: dict) -> str:
     """Briefing zusätzlich als Markdown (Export / Präsentation)."""

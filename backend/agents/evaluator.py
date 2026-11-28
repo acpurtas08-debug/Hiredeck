@@ -29,5 +29,5 @@ def report(job: dict, plan: dict, transcript: list, evals: list, profile_brief: 
         f"EINZELBEWERTUNGEN:\n{json.dumps([e for e in evals if e], ensure_ascii=False)}\n\n"
         f"PROFIL:\n{profile_brief}"
     )
-    return llm.generate(prompt, system=llm.load_prompt("evaluator_report"), json_mode=True,
+    return llm.generate(prompt, system=llm.load_prompt("evaluator_report"), json_mode=True, label="Bewertungs-Agent schreibt den Bericht",
                         temperature=0.3, use_cache=False)

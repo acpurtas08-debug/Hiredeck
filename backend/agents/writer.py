@@ -55,7 +55,8 @@ def generate(profile: dict, goals: dict, job: dict) -> dict:
         f"REGELN DES KANDIDATEN:\n{rules or '-'}\n\n"
         f"STELLENANZEIGE:\n{_job_text(job)}"
     )
-    draft = llm.generate(prompt, system=llm.load_prompt("writer"), json_mode=True, temperature=0.5)
+    draft = llm.generate(prompt, system=llm.load_prompt("writer"), json_mode=True, temperature=0.5,
+                         label="Schreibe Anschreiben und passe Lebenslauf an")
     draft["cv"] = postprocess_cv(draft.get("cv") or {}, profile)
     return draft
 
@@ -70,7 +71,8 @@ def fact_check(profile: dict, goals: dict, job: dict, draft: dict) -> dict:
     )
     try:
         # bewusst das stärkere Modell: der Check soll Fehler des Schreib-Agenten finden
-        res = llm.generate(prompt, system=llm.load_prompt("fact_checker"), json_mode=True, temperature=0.0)
+        res = llm.generate(prompt, system=llm.load_prompt("fact_checker"), json_mode=True, temperature=0.0,
+                           label="Faktencheck: jede Aussage gegen das Profil prüfen")
         return {"ok": bool(res.get("ok")), "issues": res.get("issues", [])}
     except llm.LLMError as e:
         return {"ok": None, "issues": [], "error": f"Fakten-Check nicht verfügbar: {e}"}

@@ -76,6 +76,8 @@ class InterviewSession(SQLModel, table=True):
     # preparing -> ready -> running -> finished (oder error)
     status: str = "preparing"
     prep_step: str = ""
+    run_id: str = ""  # Live-Schritte der Vorbereitung
+    report_run_id: str = ""
     error: str = ""
     research_json: str = "{}"
     plan_json: str = "{}"
@@ -113,6 +115,8 @@ class AgentEvent(SQLModel, table=True):
     agent: str  # Radar, Matcher, Schreiber, Faktencheck, Gmail-Sync, Recherche, Planer, Interviewer, Bewerter, CV-Parser
     text: str
     link: str = ""  # Route im Frontend, z. B. /bewerbungen/3
+    run_id: str = ""  # zugehöriger Agent-Lauf (runs.py)
+    level: str = "info"  # info = Zusammenfassung, step = einzelner Arbeitsschritt, error
 
 
 STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"]

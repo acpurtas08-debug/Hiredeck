@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import runs
 from config import (
     GEMINI_API_KEY,
     GEMINI_FALLBACK_MODEL,
@@ -87,11 +88,43 @@ def generate(
     use_cache: bool = True,
     max_retries: int = 5,
     fast: bool = False,
+    label: str = "",
 ) -> Any:
     """Schickt einen Prompt an Gemini. Gibt str zurück, bei json_mode ein dict/list.
 
     fast=True: zuerst das schnelle Modell (GEMINI_FALLBACK_MODEL), z. B. für Massen-Scoring.
+    label: erscheint als Live-Schritt im laufenden Agent-Run (z. B. "Plane 7 Interviewphasen").
     """
+    if label and runs.current():
+        with runs.step(label, kind="think", agent="Gemini") as st:
+            result = _generate(prompt, system, json_mode, temperature, use_cache, max_retries, fast)
+            st.done(_LAST_INFO.get("info", ""))
+            return result
+    return _generate(prompt, system, json_mode, temperature, use_cache, max_retries, fast)
+
+
+_LAST_INFO: dict = {}
+_blocked: dict[str, float] = {}  # Modell -> gesperrt bis (Zeitstempel): Tageslimit / Minutenlimit
+
+
+def _models(fast: bool) -> list[str]:
+    """Reihenfolge der Modelle; Modelle mit erschöpftem Kontingent werden übersprungen."""
+    models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
+    if fast:
+        models.reverse()
+    now = time.time()
+    usable = [m for m in models if _blocked.get(m, 0) <= now]
+    return usable or models
+
+
+def _note_error(model: str, msg: str) -> None:
+    """429 auswerten: Tageskontingent (Free Tier z. B. 20/Tag) -> Modell 3 h meiden, sonst kurz."""
+    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        daily = "PerDay" in msg or "per day" in msg.lower() or "free_tier_requests" in msg
+        _blocked[model] = time.time() + (3 * 3600 if daily else 20)
+
+
+def _generate(prompt, system, json_mode, temperature, use_cache, max_retries, fast) -> Any:
     client = _get_client()
     from google.genai import types
 
@@ -100,6 +133,7 @@ def generate(
     ).hexdigest()
     cache_file = _cache_path(key)
     if use_cache and cache_file.exists():
+        _LAST_INFO["info"] = "aus Cache"
         return json.loads(cache_file.read_text(encoding="utf-8"))["result"]
 
     config = types.GenerateContentConfig(
@@ -109,12 +143,10 @@ def generate(
     )
 
     # Abwechselnd Haupt- und Ausweichmodell: bei Überlastung sofort umschalten
-    models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
-    if fast:
-        models.reverse()
     delay = 2.0
     last_err: Exception | None = None
     for attempt in range(max_retries):
+        models = _models(fast)
         model = models[attempt % len(models)]
         _throttle(model)
         try:
@@ -122,6 +154,7 @@ def generate(
                 model=model, contents=prompt, config=config
             )
             text = resp.text or ""
+            _LAST_INFO["info"] = model
             result: Any = json.loads(text) if json_mode else text
             if use_cache:
                 cache_file.write_text(
@@ -133,6 +166,7 @@ def generate(
         except Exception as e:  # noqa: BLE001
             last_err = e
             msg = str(e)
+            _note_error(model, msg)
             retryable = any(
                 c in msg
                 for c in ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timed out", "Timeout")
@@ -154,11 +188,9 @@ def generate_stream(prompt: str, system: str | None = None, temperature: float =
     from google.genai import types
 
     config = types.GenerateContentConfig(system_instruction=system, temperature=temperature)
-    models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
-    if fast:
-        models.reverse()
     last_err: Exception | None = None
     for attempt in range(max_retries):
+        models = _models(fast)
         model = models[attempt % len(models)]
         _throttle(model, wait_for_slot=attempt > 0)  # erster Versuch mit Vorrang: Latenz zählt
         started = False
@@ -173,6 +205,7 @@ def generate_stream(prompt: str, system: str | None = None, temperature: float =
             if started:
                 raise LLMError(f"Stream abgebrochen: {e}") from e
             last_err = e
+            _note_error(model, str(e))
             if attempt % len(models) != 0 or len(models) == 1:
                 time.sleep(1.5)
     raise LLMError(f"Gemini-Stream fehlgeschlagen: {last_err}")
@@ -184,4 +217,5 @@ def status() -> dict:
         "model": GEMINI_MODEL or None,
         "fallback_model": GEMINI_FALLBACK_MODEL or None,
         "rpm": GEMINI_RPM,
+        "blocked": {m: round(t - time.time()) for m, t in _blocked.items() if t > time.time()},
     }

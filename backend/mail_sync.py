@@ -13,6 +13,7 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 import events
+import runs
 import llm
 import settings_store
 from agents import mail_classifier
@@ -162,13 +163,15 @@ def _new_status(current: str, category: str) -> str | None:
     return target if STATUSES.index(target) > STATUSES.index(current) else None
 
 
-def process(mails: list[dict], persist: bool = True) -> dict:
+def process(mails: list[dict], persist: bool = True, progress=None) -> dict:
     """Klassifiziert Mails und aktualisiert Bewerbungen. persist=False: Trockenlauf (Tests)."""
     result = {"checked": 0, "relevant": 0, "updates": [], "mails": []}
     with Session(engine) as s:
         apps = _apps(s)
         for m in mails:
             result["checked"] += 1
+            if progress:
+                progress.progress(f"Klassifiziere Mails … {result['checked']}/{len(mails)}")
             row = {"gmail_id": m["id"], "sender": m.get("from", ""), "subject": m.get("subject", ""),
                    "received_at": m.get("date", ""), "snippet": (m.get("snippet") or "")[:300]}
             if not mail_classifier.is_candidate(m, apps):
@@ -222,6 +225,8 @@ def sync(days: int = 90, limit: int = 150) -> dict:
         # -from:me: eigene (gesendete) Mails sind keine Antworten von Unternehmen
         q = f"newer_than:{days}d -from:me -in:sent -category:promotions -category:social -in:chats ({GMAIL_TERMS})"
         ids = []
+        step = runs.step(f"Durchsuche Gmail nach Bewerbungs-Mails (letzte {days} Tage)", kind="search", agent="Gmail-Sync")
+        st = step.__enter__()
         req = svc.users().messages().list(userId="me", q=q, maxResults=min(limit, 100))
         while req is not None and len(ids) < limit:
             res = req.execute()
@@ -230,13 +235,17 @@ def sync(days: int = 90, limit: int = 150) -> dict:
         with Session(engine) as s:
             known = set(s.exec(select(Mail.gmail_id)).all())
         new_ids = [i for i in ids[:limit] if i not in known]
+        st.done(f"{len(ids)} Treffer, {len(new_ids)} neu")
+        step.__exit__(None, None, None)
         mails = []
         for mid in new_ids:
             msg = svc.users().messages().get(userId="me", id=mid, format="full").execute()
             headers = {h["name"].lower(): h["value"] for h in msg.get("payload", {}).get("headers", [])}
             mails.append({"id": mid, "from": headers.get("from", ""), "subject": headers.get("subject", ""),
                           "date": headers.get("date", ""), "snippet": msg.get("snippet", ""), "body": _body(msg.get("payload", {}))})
-        result = process(mails)
+        with runs.step(f"Klassifiziere {len(mails)} neue Mails mit Gemini", kind="think", agent="Gmail-Sync") as cst:
+            result = process(mails, progress=cst)
+            cst.done(f"{result['relevant']} bewerbungsrelevant, {len(result['updates'])} Statusänderungen")
         result["fetched"] = len(ids)
         result["new"] = len(new_ids)
         _save_state(last_sync=datetime.now().isoformat(timespec="seconds"))

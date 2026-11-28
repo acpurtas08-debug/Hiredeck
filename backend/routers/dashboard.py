@@ -118,15 +118,18 @@ def dashboard():
 
 
 @router.get("/events")
-def list_events(after_id: int = 0, limit: int = 20, link: str = ""):
+def list_events(after_id: int = 0, limit: int = 20, link: str = "", steps: bool = False):
     with Session(engine) as s:
         _backfill(s)
         q = select(AgentEvent).where(AgentEvent.id > after_id)
         if link:  # z. B. Verlauf einer Bewerbung: /bewerbungen/3
             q = q.where(AgentEvent.link == link)
+        if not steps:  # Einzelschritte der Läufe nur auf Wunsch (sonst flutet der Feed)
+            q = q.where(AgentEvent.level != "step")
         q = q.order_by(AgentEvent.id.desc()).limit(limit)
         rows = s.exec(q).all()
-    return [{"id": e.id, "agent": e.agent, "text": e.text, "link": e.link, "created_at": _utc(e.created_at).isoformat()} for e in rows]
+    return [{"id": e.id, "agent": e.agent, "text": e.text, "link": e.link, "run_id": e.run_id, "level": e.level,
+             "created_at": _utc(e.created_at).isoformat()} for e in rows]
 
 
 def _backfill(s: Session) -> None:

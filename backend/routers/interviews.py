@@ -12,6 +12,7 @@ import documents
 import events
 import llm
 import profile_store
+import runs
 from agents import evaluator, interviewer, planner, research
 from agents.matcher import profile_brief
 from config import DATA_DIR
@@ -130,6 +131,7 @@ class InterviewIn(BaseModel):
     language: str = "de"
     demo: bool = True
     panel: bool = False
+    run_id: str = ""  # vom Frontend erzeugt, damit die Live-Schritte sofort abonniert werden können
 
 
 @router.post("")
@@ -138,7 +140,8 @@ def create_interview(body: InterviewIn):
     if not profile:
         raise HTTPException(400, "Kein Profil vorhanden. Bitte zuerst unter „Profil“ den CV analysieren.")
     with Session(engine) as s:
-        if not s.get(Job, body.job_id):
+        job = s.get(Job, body.job_id)
+        if not job:
             raise HTTPException(404, "Stelle nicht gefunden")
         iv = InterviewSession(job_id=body.job_id, language=body.language if body.language in ("de", "en") else "de",
                               demo=body.demo, panel=body.panel, prep_step="Starte …")
@@ -146,7 +149,13 @@ def create_interview(body: InterviewIn):
         s.commit()
         s.refresh(iv)
         sid = iv.id
-    threading.Thread(target=_prepare, args=(sid,), daemon=True).start()
+        run = runs.start("interview_prep", f"Interview-Vorbereitung für {job.company}", body.run_id or None,
+                         link=f"/interview/{sid}", agent="Planer")
+        iv.run_id = run.id
+        s.add(iv)
+        s.commit()
+    runs.thread(_prepare, (sid,), run)
+    runs.bind(None)
     return get_interview(sid)
 
 
@@ -177,16 +186,14 @@ def _prepare(sid: int) -> None:
 
         try:
             step("Stellenanzeige laden …")
-            desc = fetch_description(j.portal, j.url, j.description)
-            if desc != j.description:
-                j.description = desc
-                s.add(j)
-                s.commit()
+            _load_posting(s, j)
             job = j.model_dump()
 
             res = _reusable_research(s, j.id, iv.language)
             if res:
                 step("Research aus früherer Sitzung übernommen …")
+                with runs.step("Recherche aus früherer Sitzung übernommen", agent="Recherche") as st:
+                    st.done(f"{res.get('search_hits', 0)} Treffer, {len(res.get('sources') or [])} Quellen")
             else:
                 step("Recherche-Agent: Websuche zu Unternehmen, News und typischen Fragen …")
                 res = research.run(job, brief, iv.language)
@@ -203,20 +210,37 @@ def _prepare(sid: int) -> None:
             step("Bereit")
             names = ", ".join(p.get("name", "") for p in plan.get("interviewers", []))
             events.log("Planer", f"Interviewplan {j.company}: {minutes} Min., 7 Phasen, Interviewer {names}", link)
+            runs.finish(f"Interview mit {names} bereit · {minutes} Min., 7 Phasen", link)
         except Exception as e:  # noqa: BLE001
             iv.status = "error"
             iv.error = str(e)[:500]
             step("Fehler")
+            runs.fail(str(e))
+
+
+def _load_posting(s: Session, j: Job) -> None:
+    """Volltext der Anzeige nachladen – als Live-Schritt; Quelle nur, wenn wirklich abgerufen."""
+    with runs.step(f"Lade Stellenanzeige ({j.portal})", kind="fetch", agent="Recherche") as st:
+        desc = fetch_description(j.portal, j.url, j.description)
+        if desc != j.description:
+            j.description = desc
+            s.add(j)
+            s.commit()
+            if j.url:
+                runs.source(j.url, f"Stellenanzeige: {j.title}")
+        st.done(f"{len(j.description or '')} Zeichen")
 
 
 def _pregenerate_opening(plan: dict, research_data: dict, language: str) -> list:
     """Phase 1 (Begrüssung) und Phase 2 (Firmenvorstellung) schon bei der Vorbereitung erzeugen –
     damit der Interviewer am Anfang ohne Wartezeit spricht. Fehler sind unkritisch (dann live)."""
     try:
-        t0 = interviewer.next_turn(plan, research_data, [], 0, 0, 0, language)
+        with runs.step("Formuliere Begrüssung (Phase 1)", kind="think", agent="Interviewer"):
+            t0 = interviewer.next_turn(plan, research_data, [], 0, 0, 0, language)
         fake = [{"role": "interviewer", "speaker": t0["speaker"], "text": t0["text"], "phase": 0},
                 {"role": "candidate", "text": "(kurze Antwort)", "phase": 0}]
-        t1 = interviewer.next_turn(plan, research_data, fake, 0, 30, 30, language, no_reaction=True)
+        with runs.step("Formuliere Firmenvorstellung (Phase 2)", kind="think", agent="Interviewer"):
+            t1 = interviewer.next_turn(plan, research_data, fake, 0, 30, 30, language, no_reaction=True)
         return [t0, {**t1, "phase": max(t1["phase"], 1)}]
     except llm.LLMError:
         return []
@@ -416,12 +440,25 @@ def answer(sid: int, body: AnswerIn):
 
 class FinishIn(BaseModel):
     elapsed_s: float = 0
+    run_id: str = ""
 
 
 @router.post("/{sid}/finish")
 def finish(sid: int, body: FinishIn):
-    for th in _eval_threads.pop(sid, []):
-        th.join(timeout=45)
+    with Session(engine) as s:
+        _, j0 = _load(s, sid)
+        company = j0.company if j0 else "Interview"
+    with runs.running("report", f"Interview-Bericht für {company}", body.run_id or None,
+                      link=f"/interview/{sid}/bericht", agent="Bewerter"):
+        return _finish(sid, body)
+
+
+def _finish(sid: int, body: FinishIn):
+    pending = [th for th in _eval_threads.pop(sid, []) if th.is_alive()]
+    with runs.step(f"Warte auf {len(pending)} laufende Einzelbewertung(en)" if pending else "Einzelbewertungen liegen vor",
+                   kind="think", agent="Bewerter"):
+        for th in pending:
+            th.join(timeout=45)
     profile, goals, _ = profile_store.load()
     with Session(engine, expire_on_commit=False) as s:
         iv, j = _load(s, sid)
@@ -443,7 +480,9 @@ def finish(sid: int, body: FinishIn):
         iv.finished_at = utcnow()
         s.add(iv)
         s.commit()
-        events.log("Bewerter", f"Interview-Bericht {j.company if j else ''} fertig: Note {str(rep.get('overall_grade', '–')).replace('.', ',')}", f"/interview/{sid}/bericht")
+        grade = str(rep.get('overall_grade', '–')).replace('.', ',')
+        events.log("Bewerter", f"Interview-Bericht {j.company if j else ''} fertig: Note {grade}", f"/interview/{sid}/bericht")
+        runs.finish(f"Bericht fertig · Note {grade}")
         return _out(iv, j)
 
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from sqlmodel import Session, select
 
 import mail_sync
+import runs
 from db import Mail, engine
 
 router = APIRouter(prefix="/api/mail", tags=["Gmail-Sync"])
@@ -28,8 +29,13 @@ def disconnect():
 
 
 @router.post("/sync")
-def sync(days: int = 90):
-    res = mail_sync.sync(days=days)
+def sync(days: int = 90, run_id: str = ""):
+    with runs.running("gmail", "Gmail-Sync", run_id or None, link="/bewerbungen", agent="Gmail-Sync"):
+        res = mail_sync.sync(days=days)
+        if res.get("error"):
+            runs.fail(res["error"])
+        else:
+            runs.finish(f"{res.get('new', 0)} neue Mails geprüft · {res.get('relevant', 0)} relevant")
     if res.get("error"):
         raise HTTPException(409, res["error"])
     return res

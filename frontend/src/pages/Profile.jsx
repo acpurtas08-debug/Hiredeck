@@ -1,3 +1,5 @@
+import AgentRun from "../components/agent/AgentRun.jsx";
+import { newRunId } from "../lib/runs.js";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Briefcase, ChevronDown, EyeOff, FileUp, GraduationCap, Plus, Save, Sparkles, Trash2 } from "lucide-react";
@@ -81,6 +83,7 @@ export default function Profile() {
   const [profile, setProfile] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState("");
+  const [parseRun, setParseRun] = useState(null); // Live-Schritte des CV-Parsers
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const fileRef = useRef();
@@ -118,7 +121,9 @@ export default function Profile() {
 
   const parse = () =>
     run("parse", async () => {
-      setProfile(await api.post("/api/profile/parse"));
+      const rid = newRunId();
+      setParseRun(rid);
+      setProfile(await api.post(`/api/profile/parse?run_id=${rid}`));
       setDirty(false);
     });
 
@@ -127,7 +132,9 @@ export default function Profile() {
       const fd = new FormData();
       fd.append("file", file);
       await api.post("/api/profile/cv", fd);
-      setProfile(await api.post("/api/profile/parse"));
+      const rid = newRunId();
+      setParseRun(rid);
+      setProfile(await api.post(`/api/profile/parse?run_id=${rid}`));
       setDirty(false);
     });
 
@@ -171,6 +178,7 @@ export default function Profile() {
 
       <div className="space-y-5">
         <ErrorBox>{error}</ErrorBox>
+        {parseRun && <AgentRun runId={parseRun} size="compact" title="Lebenslauf analysieren" />}
 
         {/* Profilkarte */}
         <UICard className="flex flex-wrap items-center gap-5 px-6 py-5">

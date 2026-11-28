@@ -90,11 +90,11 @@ def delete_tracker(tracker_id: int):
 
 
 @router.post("/trackers/{tracker_id}/run")
-def run_tracker(tracker_id: int, rescore: bool = False):
+def run_tracker(tracker_id: int, rescore: bool = False, run_id: str = ""):
     with Session(engine) as s:
         if not s.get(Tracker, tracker_id):
             raise HTTPException(404, "Tracker nicht gefunden")
-    return radar.start(tracker_id, rescore)
+    return radar.start(tracker_id, rescore, run_id)
 
 
 @router.get("/trackers/{tracker_id}/status")

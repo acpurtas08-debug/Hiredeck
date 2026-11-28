@@ -1,8 +1,10 @@
+import AgentRun from "./agent/AgentRun.jsx";
+import { newRunId } from "../lib/runs.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, CheckCircle2, Download, ExternalLink, Eye, FileText, Loader2, MousePointerClick, Pencil, RefreshCw, Save,
+  AlertTriangle, CheckCircle2, Download, ExternalLink, Eye, FileText, MousePointerClick, Pencil, RefreshCw, Save,
   Puzzle, ShieldCheck, Sparkles, Trash2, X,
 } from "lucide-react";
 import { Button, Card, ErrorBox, Input, Select, TextArea } from "./ui.jsx";
@@ -248,6 +250,7 @@ export default function ApplicationPanel({ id, onClose, onChanged }) {
   const [edit, setEdit] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState("");
+  const [genRun, setGenRun] = useState(null); // Live-Schritte des Schreibers
   const [error, setError] = useState("");
   const [mails, setMails] = useState([]);
   const [events, setEvents] = useState([]);
@@ -303,7 +306,9 @@ export default function ApplicationPanel({ id, onClose, onChanged }) {
   const generate = () =>
     run("generate", async () => {
       if (app.has_documents && !confirm("Unterlagen neu generieren? Deine Änderungen gehen verloren.")) return;
-      changeApp(await api.post(`/api/applications/${id}/generate`));
+      const rid = newRunId();
+      setGenRun(rid);
+      changeApp(await api.post(`/api/applications/${id}/generate?run_id=${rid}`));
       setDirty(false);
     });
   const approve = () =>
@@ -390,10 +395,14 @@ export default function ApplicationPanel({ id, onClose, onChanged }) {
                       )}
                     </div>
 
-                    {busy === "generate" && (
-                      <div className="mb-4 flex items-center gap-3 rounded-[12px] border border-accent-line bg-accent-soft px-4 py-3 text-sm text-accent-hover">
-                        <Loader2 size={16} className="animate-spin" /> Stellenanzeige laden → Anschreiben und Lebenslauf schreiben → Fakten prüfen … (20–60 s)
-                      </div>
+                    {genRun && (
+                      <AgentRun
+                        runId={genRun}
+                        size="large"
+                        title="Unterlagen werden erstellt"
+                        doneLabel="Anschreiben und Lebenslauf erstellt"
+                        className="mb-4"
+                      />
                     )}
 
                     {(tab === "letter" || tab === "cv") && !app.has_documents && busy !== "generate" ? (

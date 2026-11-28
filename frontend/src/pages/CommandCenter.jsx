@@ -1,3 +1,4 @@
+import AgentRun from "../components/agent/AgentRun.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -158,6 +159,7 @@ export default function CommandCenter() {
   const [applying, setApplying] = useState(null);
   const [error, setError] = useState("");
 
+  const [scanRuns, setScanRuns] = useState([]);
   const load = useCallback(() => api.get("/api/dashboard").then(setData).catch((e) => setError(e.message)), []);
 
   useEffect(() => {
@@ -183,6 +185,7 @@ export default function CommandCenter() {
     try {
       const n = await scanAll();
       if (!n) return navigate("/stellen?neu=1");
+      setScanRuns(scanAll.lastRuns || []);
       setScan(true);
     } catch (e) {
       setError(e.message);
@@ -220,7 +223,7 @@ export default function CommandCenter() {
             Suchen …<span className="num ml-[18px] text-ink-2">Ctrl K</span>
           </Button>
           <Button className="overflow-hidden px-[18px]" onClick={startScan} disabled={scan}>
-            {scan ? <Loader2 size={16} className="animate-spin" /> : <Radar size={16} />}
+            <Radar size={16} className={scan ? "animate-pulse" : ""} />
             {scan ? "Scan läuft …" : "Jetzt scannen"}
             {!scan && <BorderBeam size={36} duration={5} />}
           </Button>
@@ -228,6 +231,14 @@ export default function CommandCenter() {
       </div>
 
       {error && <div className="rounded-[10px] border border-[#F5C2BE] bg-err-bg px-4 py-3 text-sm text-err">{error}</div>}
+
+      {scanRuns.length > 0 && (
+        <div className="grid gap-2.5 md:grid-cols-2">
+          {scanRuns.map((rid) => (
+            <AgentRun key={rid} runId={rid} size="compact" title="Stellen-Scan" />
+          ))}
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-5 gap-3.5">

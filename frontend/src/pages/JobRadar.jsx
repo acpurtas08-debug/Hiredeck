@@ -1,3 +1,4 @@
+import AgentRun from "../components/agent/AgentRun.jsx";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -119,6 +120,20 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
 // ------------------------------------------------------------------ Fortschritt pro Portal
 function RunPanel({ run }) {
   if (!run || run.state === "idle") return null;
+  if (run.run_id) {
+    // Live-Schritte (Portale, Dubletten, Matcher) kommen per SSE
+    return (
+      <div className="space-y-2">
+        <AgentRun runId={run.run_id} size="compact" title="Stellen-Scan" />
+        {run.errors?.length > 0 && (
+          <details className="px-1 text-xs text-warn">
+            <summary className="cursor-pointer">{run.errors.length} Hinweis(e) von Portalen</summary>
+            <ul className="mt-1 space-y-0.5">{run.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          </details>
+        )}
+      </div>
+    );
+  }
   const running = run.state === "running";
   const pct = run.to_score ? Math.round((run.scored / run.to_score) * 100) : 0;
   return (

@@ -1,3 +1,5 @@
+import AgentRun from "./agent/AgentRun.jsx";
+import { newRunId } from "../lib/runs.js";
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Inbox, Loader2, Mail, RefreshCw, Unplug } from "lucide-react";
 import { Button } from "./ui.jsx";
@@ -41,6 +43,7 @@ export default function GmailSync({ apps, onStatusChanged }) {
   const [st, setSt] = useState(null);
   const [mails, setMails] = useState([]);
   const [busy, setBusy] = useState("");
+  const [syncRun, setSyncRun] = useState(null);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
@@ -77,7 +80,9 @@ export default function GmailSync({ apps, onStatusChanged }) {
     setError("");
     setMsg("");
     try {
-      const r = await api.post("/api/mail/sync");
+      const rid = newRunId();
+      setSyncRun(rid);
+      const r = await api.post(`/api/mail/sync?run_id=${rid}`);
       setMsg(
         `${r.new} neue von ${r.fetched} Mails geprüft, ${r.relevant} bewerbungsrelevant` +
           (r.updates.length ? ` · ${r.updates.length} Status aktualisiert: ${r.updates.map((u) => `${u.company} (${u.change})`).join(", ")}` : "")
@@ -184,6 +189,11 @@ export default function GmailSync({ apps, onStatusChanged }) {
           </Button>
         )}
       </div>
+      {syncRun && (
+        <div className="border-t border-line-soft px-5 py-2.5">
+          <AgentRun runId={syncRun} size="compact" title="Gmail-Sync" />
+        </div>
+      )}
       {(msg || error || st.connect_error) && (
         <div className={`flex items-start gap-2 border-t border-line-soft px-5 py-2.5 text-sm ${error || st.connect_error ? "text-err" : "text-ok-text"}`}>
           {error || st.connect_error ? <AlertTriangle size={15} className="mt-0.5" /> : <CheckCircle2 size={15} className="mt-0.5" />}
