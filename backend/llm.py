@@ -54,15 +54,16 @@ def _get_client():
     return _client
 
 
-def _throttle(model: str) -> None:
-    """Hält pro Modell den Mindestabstand zwischen Requests ein (Free-Tier-Limits gelten je Modell)."""
+def _throttle(model: str, wait_for_slot: bool = True) -> None:
+    """Hält pro Modell den Mindestabstand zwischen Requests ein (Free-Tier-Limits gelten je Modell).
+    wait_for_slot=False: Vorrang (Live-Interviewer) – nicht warten, nur den Aufruf vermerken."""
     rpm = GEMINI_FAST_RPM if model == GEMINI_FALLBACK_MODEL else GEMINI_RPM
     min_interval = 60.0 / max(rpm, 1)
     while True:
         with _lock:
             now = time.monotonic()
             wait = _last_call.get(model, 0.0) + min_interval - now
-            if wait <= 0:
+            if wait <= 0 or not wait_for_slot:
                 _last_call[model] = now
                 return
         time.sleep(min(wait, 0.5))
@@ -143,6 +144,38 @@ def generate(
         time.sleep(delay)
         delay = min(delay * 2, 60)
     raise LLMError(f"Gemini nach {max_retries} Versuchen fehlgeschlagen: {last_err}")
+
+
+def generate_stream(prompt: str, system: str | None = None, temperature: float = 0.7, fast: bool = True,
+                    max_retries: int = 4):
+    """Streamt die Antwort als Textstücke (für den Interviewer: erster Satz wird schon gesprochen,
+    während der Rest noch entsteht). Fallback aufs andere Modell nur, solange noch nichts gesendet wurde."""
+    client = _get_client()
+    from google.genai import types
+
+    config = types.GenerateContentConfig(system_instruction=system, temperature=temperature)
+    models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
+    if fast:
+        models.reverse()
+    last_err: Exception | None = None
+    for attempt in range(max_retries):
+        model = models[attempt % len(models)]
+        _throttle(model, wait_for_slot=attempt > 0)  # erster Versuch mit Vorrang: Latenz zählt
+        started = False
+        try:
+            for chunk in client.models.generate_content_stream(model=model, contents=prompt, config=config):
+                text = chunk.text or ""
+                if text:
+                    started = True
+                    yield text
+            return
+        except Exception as e:  # noqa: BLE001
+            if started:
+                raise LLMError(f"Stream abgebrochen: {e}") from e
+            last_err = e
+            if attempt % len(models) != 0 or len(models) == 1:
+                time.sleep(1.5)
+    raise LLMError(f"Gemini-Stream fehlgeschlagen: {last_err}")
 
 
 def status() -> dict:

@@ -1,40 +1,76 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Loader2, Mic, MicOff, Pause, Play, Send, Square, X } from "lucide-react";
+import { Gauge, Loader2, Mic, MicOff, Pause, Play, Send, Settings2, Square, X } from "lucide-react";
 import Avatar from "../components/Avatar.jsx";
 import { api } from "../api.js";
-import { createRecognizer, loadVoices, pickVoices, recognitionSupported, speak } from "../lib/speech.js";
+import { createRecognizer, createSpeechQueue, loadVoices, pickVoices, recognitionSupported, watchVoice } from "../lib/speech.js";
 
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const SILENCE_MS = 2600; // Sprechpause, nach der die Antwort automatisch abgeschickt wird
+
+// Kurze Sofort-Reaktion, während Gemini die eigentliche Antwort schreibt (nie zweimal dieselbe hintereinander)
+const ACKS = {
+  de: ["Mhm, okay.", "Alles klar.", "Verstehe.", "Interessant.", "Okay, danke.", "Gut."],
+  en: ["Right.", "Got it.", "Okay, makes sense.", "I see.", "Okay, thanks."],
+};
+
+const SETTINGS_KEY = "interview_settings";
+const DEFAULTS = { rate: 1.12, silenceMs: 800, interrupt: false, debug: false };
+const loadSettings = () => {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+};
 
 export default function InterviewRoom() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [iv, setIv] = useState(null);
-  const [status, setStatus] = useState("intro"); // intro | speaking | listening | thinking | paused | finishing
+  const [status, setStatus] = useState("intro"); // intro | speaking | listening | paused | finishing
+  const [talking, setTalking] = useState(false); // Sprachausgabe gerade hörbar
+  const [waiting, setWaiting] = useState(false); // Antwort vom Modell noch unterwegs
   const [mode, setMode] = useState(recognitionSupported() ? "auto" : "text"); // auto | ptt | text
   const [phase, setPhase] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [line, setLine] = useState(null); // {speaker, text}
   const [spokenTo, setSpokenTo] = useState(0);
   const [pulse, setPulse] = useState(0);
+  const [mood, setMood] = useState({ speaker: 0, value: "neutral" });
+  const [nods, setNods] = useState([0, 0]);
   const [answer, setAnswer] = useState({ final: "", interim: "" });
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [pttDown, setPttDown] = useState(false);
+  const [settings, setSettings] = useState(loadSettings);
+  const [showSettings, setShowSettings] = useState(false);
+  const [timing, setTiming] = useState(null); // letzte Latenzmessung
+  const [timings, setTimings] = useState([]);
 
   const statusRef = useRef(status);
   const elapsedRef = useRef(0);
   const voicesRef = useRef([]);
-  const cancelSpeakRef = useRef(null);
+  const queueRef = useRef(null);
   const recRef = useRef(null);
   const modeRef = useRef(mode);
+  const settingsRef = useRef(settings);
   const submittingRef = useRef(false);
-  const handleTurnRef = useRef(() => {});
+  const pendingRef = useRef(Promise.resolve()); // läuft noch ein Stream?
   const lastDoneRef = useRef(false);
+  const lastAckRef = useRef("");
+  const lastSpeakerRef = useRef(0);
+  const turnRef = useRef(0); // Token: verwirft Sätze eines unterbrochenen Beitrags
+  const voiceWatchRef = useRef(null);
+  const ivRef = useRef(null);
+  const lineRef = useRef(null);
   statusRef.current = status;
   modeRef.current = mode;
+  settingsRef.current = settings;
+  ivRef.current = iv;
+
+  useEffect(() => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }, [settings]);
 
   useEffect(() => {
     api.get(`/api/interviews/${id}`).then((d) => {
@@ -44,14 +80,15 @@ export default function InterviewRoom() {
       });
     }).catch((e) => setError(e.message));
     return () => {
-      cancelSpeakRef.current?.();
+      queueRef.current?.cancel();
       recRef.current?.stop();
+      voiceWatchRef.current?.();
     };
   }, [id]);
 
   // Timer läuft nur, während das Gespräch aktiv ist
   useEffect(() => {
-    if (!["speaking", "listening", "thinking"].includes(status)) return;
+    if (!["speaking", "listening"].includes(status)) return;
     const t = setInterval(() => {
       elapsedRef.current += 1;
       setElapsed(elapsedRef.current);
@@ -62,12 +99,61 @@ export default function InterviewRoom() {
   const plan = iv?.plan;
   const interviewers = plan?.interviewers || [];
 
+  // ---------------------------------------------------------------- Sprachausgabe
+  const stopVoiceWatch = () => {
+    voiceWatchRef.current?.();
+    voiceWatchRef.current = null;
+  };
+
+  /** Neue Warteschlange für einen Interviewer-Beitrag. */
+  const newQueue = () => {
+    queueRef.current?.cancel();
+    const q = createSpeechQueue({ rate: settingsRef.current.rate, language: ivRef.current?.language });
+    queueRef.current = q;
+    return q;
+  };
+
+  /** Satz anhängen; der Untertitel wächst mit, der Mund folgt den Wortgrenzen. */
+  const say = (q, token, speaker, text, onStart) => {
+    const person = ivRef.current?.plan?.interviewers?.[speaker] || {};
+    const l = lineRef.current;
+    const prev = l && l.speaker === speaker && l.token === token ? l.text : "";
+    const base = prev ? prev.length + 1 : 0;
+    const next = { speaker, token, text: prev ? `${prev} ${text}` : text };
+    lineRef.current = next;
+    setLine(next);
+    q.add(text, {
+      voice: voicesRef.current[speaker],
+      gender: person.gender,
+      onStart: () => {
+        if (turnRef.current !== token) return;
+        setTalking(true);
+        setSpokenTo(base);
+        onStart?.();
+      },
+      onBoundary: (i) => {
+        if (turnRef.current !== token) return;
+        setSpokenTo(base + i);
+        setPulse((p) => p + 1);
+      },
+      onEnd: () => {
+        if (turnRef.current !== token) return;
+        setTalking(false);
+        setSpokenTo(base + text.length);
+      },
+    });
+  };
+
   // ---------------------------------------------------------------- Ablauf
   const finish = useCallback(async () => {
-    cancelSpeakRef.current?.();
+    turnRef.current += 1;
+    queueRef.current?.cancel();
     recRef.current?.stop();
+    stopVoiceWatch();
     setStatus("finishing");
+    setTalking(false);
     try {
+      await pendingRef.current;
       const res = await api.post(`/api/interviews/${id}/finish`, { elapsed_s: elapsedRef.current });
       navigate(res.status === "finished" ? `/interview/${id}/bericht` : `/interview/${id}`);
     } catch (e) {
@@ -76,76 +162,197 @@ export default function InterviewRoom() {
     }
   }, [id, navigate]);
 
-  const submit = useCallback(async (text) => {
+  const startListening = useCallback(() => {
+    if (["paused", "finishing"].includes(statusRef.current)) return;
+    stopVoiceWatch();
+    setTalking(false);
+    statusRef.current = "listening";
+    setStatus("listening");
+    setAnswer({ final: "", interim: "" });
+    if (modeRef.current === "text") return;
+    recRef.current?.stop();
+    recRef.current = createRecognizer({
+      language: ivRef.current?.language || "de",
+      silenceMs: modeRef.current === "auto" ? settingsRef.current.silenceMs : 0,
+      onText: (final, interim) => {
+        setAnswer({ final, interim });
+      },
+      onSilence: () => {
+        if (modeRef.current === "auto" && statusRef.current === "listening") submitRef.current(recRef.current?.text(), recRef.current?.lastHeardAt());
+      },
+      onError: (msg) => setError(msg),
+    });
+    if (modeRef.current === "auto") recRef.current?.start();
+  }, []);
+
+  /** Unterbrechen: Interviewer verstummt sofort, Kandidat ist dran. Der Stream läuft im Hintergrund zu Ende. */
+  const interrupt = useCallback(() => {
+    if (statusRef.current !== "speaking") return;
+    turnRef.current += 1;
+    queueRef.current?.cancel();
+    setSpokenTo(1e9);
+    if (lastDoneRef.current) finish();
+    else startListening();
+  }, [finish, startListening]);
+
+  /** Mikrofon während der Sprachausgabe überwachen (nur mit Headset sinnvoll). */
+  const armInterrupt = () => {
+    if (!settingsRef.current.interrupt || modeRef.current !== "auto" || voiceWatchRef.current) return;
+    voiceWatchRef.current = () => {}; // Platzhalter gegen Doppelstart
+    watchVoice({ onVoice: () => interrupt() })
+      .then((stop) => {
+        if (statusRef.current === "speaking") voiceWatchRef.current = stop;
+        else stop();
+      })
+      .catch(() => {
+        voiceWatchRef.current = null;
+      });
+  };
+
+  /** Eröffnungsbeitrag (vorab erzeugt) oder Text-Fallback: ganzer Text auf einmal. */
+  const playTurn = useCallback((res) => {
+    const t = res.turn;
+    const token = ++turnRef.current;
+    lastDoneRef.current = res.done;
+    lastSpeakerRef.current = t.speaker;
+    setPhase(res.phase);
+    lineRef.current = null;
+    setLine(null);
+    setSpokenTo(0);
+    statusRef.current = "speaking";
+    setStatus("speaking");
+    const q = newQueue();
+    say(q, token, t.speaker, t.text);
+    armInterrupt();
+    q.close(() => {
+      if (turnRef.current !== token || statusRef.current === "paused") return;
+      if (res.done) finish();
+      else startListening();
+    });
+  }, [finish, startListening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const submit = useCallback(async (text, heardAt) => {
     if (submittingRef.current) return;
     const clean = (text || "").trim();
+    const submitAt = performance.now();
     recRef.current?.stop();
     if (!clean) {
       if (modeRef.current === "auto" && statusRef.current === "listening") recRef.current?.start();
       return;
     }
     submittingRef.current = true;
-    setStatus("thinking");
+    await pendingRef.current; // falls ein unterbrochener Beitrag noch gespeichert wird
+
+    const lang = ivRef.current?.language === "en" ? "en" : "de";
+    const token = ++turnRef.current;
+    const speaker = lastSpeakerRef.current;
+    const m = { heard: heardAt || submitAt, submit: submitAt, ack: null, first: null, firstRecv: null };
     setAnswer({ final: clean, interim: "" });
     setTyped("");
+    lineRef.current = null;
+    setLine(null);
+    setSpokenTo(0);
+    statusRef.current = "speaking";
+    setStatus("speaking");
+    setWaiting(true);
+    setMood({ speaker, value: "neutral" });
+
+    // 1) Sofort hörbare Reaktion
+    const q = newQueue();
+    const pool = ACKS[lang].filter((a) => a !== lastAckRef.current);
+    const ack = pool[Math.floor(Math.random() * pool.length)];
+    lastAckRef.current = ack;
+    say(q, token, speaker, ack, () => {
+      m.ack = performance.now();
+    });
+    armInterrupt();
+
+    // 2) Eigentliche Antwort satzweise streamen
+    const report = () => {
+      const t = {
+        silence: Math.round(m.submit - m.heard),
+        ack: m.ack ? Math.round(m.ack - m.heard) : null,
+        llm: m.firstRecv ? Math.round(m.firstRecv - m.submit) : null,
+        first: m.first ? Math.round(m.first - m.heard) : null,
+      };
+      setTiming(t);
+      setTimings((all) => [...all.slice(-19), t]);
+    };
+    let done = false;
+    let finished;
+    pendingRef.current = new Promise((r) => (finished = r));
     try {
-      const res = await api.post(`/api/interviews/${id}/answer`, { text: clean, elapsed_s: elapsedRef.current });
-      handleTurnRef.current(res); // Ref: immer die aktuelle Version (mit geladenen Interviewern/Stimmen)
+      const resp = await fetch(`/api/interviews/${id}/answer_stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, elapsed_s: elapsedRef.current }),
+      });
+      if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || `Fehler ${resp.status}`);
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      let sp = speaker;
+      for (;;) {
+        const { value, done: eof } = await reader.read();
+        if (eof) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const raw = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!raw) continue;
+          const ev = JSON.parse(raw);
+          if (ev.type === "meta") {
+            sp = ev.speaker;
+            lastSpeakerRef.current = sp;
+            setPhase(ev.phase);
+            if (turnRef.current === token) {
+              setMood({ speaker: sp, value: ev.reaction });
+              // Panel: die andere Person nickt mit, wenn die Antwort gut war
+              if (ev.reaction === "positiv") setNods((n) => n.map((x) => x + 1));
+            }
+          } else if (ev.type === "sentence") {
+            if (!m.firstRecv) m.firstRecv = performance.now();
+            if (turnRef.current === token) {
+              const first = !m.firstQueued;
+              m.firstQueued = true;
+              say(q, token, sp, ev.text, first ? () => { m.first = performance.now(); report(); } : undefined);
+            }
+          } else if (ev.type === "end") {
+            done = ev.done;
+            lastDoneRef.current = ev.done;
+            setPhase(ev.phase);
+          } else if (ev.type === "error") {
+            throw new Error(ev.message);
+          }
+        }
+      }
+      setWaiting(false);
+      if (turnRef.current === token) {
+        q.close(() => {
+          if (turnRef.current !== token || statusRef.current === "paused") return;
+          if (!m.first) report();
+          if (done) finish();
+          else startListening();
+        });
+      }
     } catch (e) {
-      setError(e.message);
-      setStatus("listening");
+      setWaiting(false);
+      setError(`${e.message} – bitte Antwort nochmal senden.`);
+      if (turnRef.current === token) {
+        q.close(() => startListening());
+      }
     } finally {
       submittingRef.current = false;
+      finished();
     }
-  }, [id]);
-
-  const startListening = useCallback(() => {
-    if (statusRef.current === "paused") return;
-    setStatus("listening");
-    setAnswer({ final: "", interim: "" });
-    if (modeRef.current === "text") return;
-    recRef.current?.stop();
-    recRef.current = createRecognizer({
-      language: iv?.language || "de",
-      silenceMs: modeRef.current === "auto" ? SILENCE_MS : 0,
-      onText: (final, interim) => setAnswer({ final, interim }),
-      onSilence: () => {
-        if (modeRef.current === "auto" && statusRef.current === "listening") submit(recRef.current?.text());
-      },
-      onError: (msg) => setError(msg),
-    });
-    if (modeRef.current === "auto") recRef.current?.start();
-  }, [iv, submit]);
-
-  const handleTurn = useCallback((res) => {
-    const t = res.turn;
-    lastDoneRef.current = res.done;
-    setPhase(res.phase);
-    setLine(t);
-    setSpokenTo(0);
-    setStatus("speaking");
-    const person = interviewers[t.speaker] || {};
-    cancelSpeakRef.current = speak(t.text, {
-      voice: voicesRef.current[t.speaker],
-      language: iv?.language,
-      gender: person.gender,
-      onBoundary: (idx) => {
-        setSpokenTo(idx);
-        setPulse((p) => p + 1);
-      },
-      onEnd: () => {
-        setSpokenTo(t.text.length);
-        if (statusRef.current === "paused") return;
-        if (res.done) finish();
-        else startListening();
-      },
-    });
-  }, [interviewers, iv, finish, startListening]);
-  handleTurnRef.current = handleTurn;
+  }, [id, finish, startListening]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
 
   const start = async () => {
     setError("");
-    setStatus("thinking");
+    setWaiting(true);
     try {
       // Mikrofon-Freigabe früh anfragen, damit der Dialog nicht mitten im Gespräch kommt
       if (mode !== "text") await navigator.mediaDevices?.getUserMedia({ audio: true }).then((s) => s.getTracks().forEach((x) => x.stop()));
@@ -154,35 +361,33 @@ export default function InterviewRoom() {
       setMode("text");
     }
     try {
-      handleTurn(await api.post(`/api/interviews/${id}/start`));
+      const res = await api.post(`/api/interviews/${id}/start`);
+      setWaiting(false);
+      playTurn(res);
     } catch (e) {
+      setWaiting(false);
       setError(e.message);
       setStatus("intro");
     }
   };
 
-  // Interviewer unterbrechen: Sprachausgabe abbrechen und direkt zur eigenen Antwort
-  const skipSpeech = () => {
-    if (statusRef.current !== "speaking") return;
-    cancelSpeakRef.current?.();
-    if (line) setSpokenTo(line.text.length);
-    if (line && lastDoneRef.current) finish();
-    else startListening();
-  };
-
   const submitTyped = () => {
     if (!typed.trim()) return;
     if (statusRef.current === "speaking") {
-      cancelSpeakRef.current?.();
-      if (line) setSpokenTo(line.text.length);
+      turnRef.current += 1;
+      queueRef.current?.cancel();
+      statusRef.current = "listening";
     }
-    if (["speaking", "listening"].includes(statusRef.current)) submit(typed);
+    if (statusRef.current === "listening") submit(typed);
   };
 
   const pause = () => {
-    cancelSpeakRef.current?.();
+    turnRef.current += 1;
+    queueRef.current?.cancel();
     recRef.current?.stop();
-    if (line) setSpokenTo(line.text.length);
+    stopVoiceWatch();
+    setTalking(false);
+    setSpokenTo(1e9);
     setStatus("paused");
   };
 
@@ -196,11 +401,19 @@ export default function InterviewRoom() {
   };
 
   // Push-to-talk per Leertaste
+  const pttStop = useCallback(() => {
+    setPttDown(false);
+    const heard = recRef.current?.lastHeardAt();
+    recRef.current?.stop(); // letzte Wörter kommen erst kurz nach dem Stopp
+    setTimeout(() => submit(recRef.current?.text(), heard), 400);
+  }, [submit]);
+
   useEffect(() => {
     if (mode !== "ptt") return;
     const down = (e) => {
       if (e.code !== "Space" || e.repeat || e.target.tagName === "INPUT") return;
       e.preventDefault();
+      if (statusRef.current === "speaking") interrupt();
       if (statusRef.current === "listening" && !pttDown) {
         setPttDown(true);
         recRef.current?.start();
@@ -209,11 +422,7 @@ export default function InterviewRoom() {
     const up = (e) => {
       if (e.code !== "Space" || e.target.tagName === "INPUT") return;
       e.preventDefault();
-      if (pttDown) {
-        setPttDown(false);
-        recRef.current?.stop(); // letzte Wörter kommen erst nach dem Stopp als "final"
-                    setTimeout(() => submit(recRef.current?.text()), 700);
-      }
+      if (pttDown) pttStop();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -221,13 +430,32 @@ export default function InterviewRoom() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [mode, pttDown, submit]);
+  }, [mode, pttDown, pttStop, interrupt]);
 
   if (!iv) return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 text-slate-400">{error || "Lade …"}</div>;
 
   const phases = plan.phases || [];
-  const speakerIdx = line?.speaker ?? phases[phase]?.lead ?? 0;
+  const speakerIdx = line?.speaker ?? lastSpeakerRef.current ?? phases[phase]?.lead ?? 0;
   const total = plan.total_minutes * 60;
+  const thinking = status === "speaking" && waiting && !talking;
+  const lineText = line?.text || "";
+  const avg = (k) => {
+    const v = timings.map((t) => t[k]).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+  };
+
+  const avatarState = (i) => {
+    if (status === "speaking") {
+      if (i === speakerIdx) return talking ? "speaking" : waiting ? "thinking" : "listening";
+      return "listening"; // Panel-Partner hört zu
+    }
+    if (status === "listening") return "listening";
+    return "idle";
+  };
+  const lookAt = (i) => {
+    if (interviewers.length < 2 || status !== "speaking" || i === speakerIdx) return 0;
+    return speakerIdx > i ? 1 : -1; // zur sprechenden Person schauen
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
@@ -248,7 +476,14 @@ export default function InterviewRoom() {
         <div className={`font-mono text-lg tabular-nums ${elapsed > total ? "text-amber-400" : "text-slate-200"}`}>
           {fmt(elapsed)} <span className="text-sm text-slate-500">/ {fmt(total)}</span>
         </div>
-        <div className="flex gap-2">
+        <div className="relative flex gap-2">
+          <button
+            onClick={() => setShowSettings((v) => !v)}
+            title="Einstellungen"
+            className={`flex items-center rounded-lg px-2.5 py-2 text-sm hover:bg-white/20 ${showSettings ? "bg-white/20" : "bg-white/10"}`}
+          >
+            <Settings2 size={15} />
+          </button>
           {status === "paused" ? (
             <button onClick={resume} className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm hover:bg-white/20">
               <Play size={15} /> Weiter
@@ -269,6 +504,7 @@ export default function InterviewRoom() {
           >
             {status === "intro" ? <X size={15} /> : <Square size={14} />} {status === "intro" ? "Zurück" : "Beenden"}
           </button>
+          {showSettings && <SettingsPanel settings={settings} setSettings={setSettings} />}
         </div>
       </header>
 
@@ -281,7 +517,11 @@ export default function InterviewRoom() {
               gender={p.gender}
               name={p.name}
               role={p.role}
-              speaking={status === "speaking" && speakerIdx === i}
+              speaking={talking && speakerIdx === i}
+              state={avatarState(i)}
+              mood={mood.speaker === i || interviewers.length === 1 ? mood.value : "neutral"}
+              lookAt={lookAt(i)}
+              nod={i === speakerIdx ? 0 : nods[i] || 0}
               pulse={speakerIdx === i ? pulse : 0}
               active={interviewers.length === 1 || speakerIdx === i}
               size={interviewers.length > 1 ? 220 : 260}
@@ -312,20 +552,25 @@ export default function InterviewRoom() {
                   </button>
                 ))}
               </div>
-              <button onClick={start} className="rounded-xl bg-indigo-500 px-8 py-3 text-base font-semibold shadow-lg shadow-indigo-500/30 hover:bg-indigo-400">
-                Interview starten
+              <button
+                onClick={start}
+                disabled={waiting}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-8 py-3 text-base font-semibold shadow-lg shadow-indigo-500/30 hover:bg-indigo-400 disabled:opacity-60"
+              >
+                {waiting && <Loader2 size={16} className="animate-spin" />} Interview starten
               </button>
             </div>
           ) : line ? (
             <>
               <div className="mb-2 text-xs tracking-wider text-indigo-300 uppercase">{interviewers[line.speaker]?.name}</div>
               <p className="text-xl leading-relaxed">
-                <span className="text-white">{line.text.slice(0, spokenTo)}</span>
-                <span className="text-slate-500">{line.text.slice(spokenTo)}</span>
+                <span className="text-white">{lineText.slice(0, spokenTo)}</span>
+                <span className="text-slate-500">{lineText.slice(spokenTo)}</span>
+                {thinking && <span className="ml-1 inline-block animate-pulse text-slate-500">…</span>}
               </p>
             </>
           ) : (
-            <Loader2 className="mx-auto animate-spin text-slate-500" />
+            status !== "listening" && <Loader2 className="mx-auto animate-spin text-slate-500" />
           )}
         </div>
       </main>
@@ -348,15 +593,16 @@ export default function InterviewRoom() {
               )}
               {status === "speaking" && (
                 <span className="flex items-center gap-2 text-slate-400">
-                  Interviewer spricht …
-                  <button onClick={skipSpeech} className="rounded-md bg-white/10 px-2 py-0.5 text-xs text-slate-200 hover:bg-white/20">
-                    Überspringen
+                  {thinking ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" /> denkt nach …
+                    </>
+                  ) : (
+                    "Interviewer spricht …"
+                  )}
+                  <button onClick={interrupt} className="rounded-md bg-white/10 px-2 py-0.5 text-xs text-slate-200 hover:bg-white/20">
+                    Unterbrechen
                   </button>
-                </span>
-              )}
-              {status === "thinking" && (
-                <span className="flex items-center gap-2 text-slate-400">
-                  <Loader2 size={14} className="animate-spin" /> Interviewer denkt nach …
                 </span>
               )}
               {status === "paused" && <span className="text-amber-300">Pausiert</span>}
@@ -403,14 +649,10 @@ export default function InterviewRoom() {
                   }
                 }}
                 onPointerUp={() => {
-                  if (mode === "ptt" && pttDown) {
-                    setPttDown(false);
-                    recRef.current?.stop(); // letzte Wörter kommen erst nach dem Stopp als "final"
-                    setTimeout(() => submit(recRef.current?.text()), 700);
-                  }
+                  if (mode === "ptt" && pttDown) pttStop();
                 }}
                 onClick={() => {
-                  if (mode === "auto" && status === "listening") submit(recRef.current?.text() || answer.final);
+                  if (mode === "auto" && status === "listening") submit(recRef.current?.text() || answer.final, recRef.current?.lastHeardAt());
                 }}
                 disabled={status !== "listening"}
                 title={mode === "auto" ? "Antwort sofort abschicken" : "Halten zum Sprechen"}
@@ -426,6 +668,71 @@ export default function InterviewRoom() {
         </footer>
       )}
       {status === "intro" && error && <p className="pb-6 text-center text-sm text-rose-300">{error}</p>}
+
+      {/* Debug: Latenz vom Ende der Antwort bis zur hörbaren Reaktion */}
+      {settings.debug && (
+        <div className="fixed top-24 left-6 w-64 rounded-xl border border-white/10 bg-black/70 p-3 font-mono text-[11px] text-slate-300 backdrop-blur">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-white">
+            <Gauge size={13} /> Latenz (ms) · Ziel ≤ 1500
+          </div>
+          {timing ? (
+            <table className="w-full">
+              <tbody>
+                {[
+                  ["Sprechpause erkannt", timing.silence, avg("silence")],
+                  ["Reaktion hörbar", timing.ack, avg("ack")],
+                  ["Gemini 1. Satz da", timing.llm, avg("llm")],
+                  ["1. Satz hörbar", timing.first, avg("first")],
+                ].map(([label, v, a]) => (
+                  <tr key={label}>
+                    <td className="py-0.5 text-slate-400">{label}</td>
+                    <td className={`text-right ${label === "Reaktion hörbar" && v != null ? (v <= 1500 ? "text-emerald-400" : "text-amber-400") : "text-white"}`}>{v ?? "–"}</td>
+                    <td className="pl-2 text-right text-slate-500">ø {a ?? "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="text-slate-500">Noch keine Messung – erste Antwort geben.</div>
+          )}
+          <div className="mt-2 text-[10px] leading-snug text-slate-500">gemessen ab dem letzten erkannten Wort · {timings.length} Runden</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsPanel({ settings, setSettings }) {
+  const set = (k, v) => setSettings((s) => ({ ...s, [k]: v }));
+  return (
+    <div className="absolute top-12 right-0 z-10 w-80 space-y-4 rounded-xl border border-white/10 bg-slate-900/95 p-4 text-sm shadow-2xl backdrop-blur">
+      <label className="block">
+        <div className="mb-1 flex justify-between text-slate-300">
+          <span>Sprechtempo</span>
+          <span className="font-mono text-white">{settings.rate.toFixed(2)}×</span>
+        </div>
+        <input type="range" min="0.9" max="1.3" step="0.01" value={settings.rate} onChange={(e) => set("rate", Number(e.target.value))} className="w-full accent-indigo-400" />
+        <div className="mt-0.5 text-[11px] text-slate-500">gilt ab dem nächsten Satz</div>
+      </label>
+      <label className="block">
+        <div className="mb-1 flex justify-between text-slate-300">
+          <span>Sprechpause bis „fertig“</span>
+          <span className="font-mono text-white">{settings.silenceMs} ms</span>
+        </div>
+        <input type="range" min="500" max="2500" step="50" value={settings.silenceMs} onChange={(e) => set("silenceMs", Number(e.target.value))} className="w-full accent-indigo-400" />
+        <div className="mt-0.5 text-[11px] text-slate-500">nur Modus „Automatisch“ · kürzer = schneller, aber Gefahr, mitten im Gedanken abzuschicken</div>
+      </label>
+      <label className="flex items-start gap-2.5">
+        <input type="checkbox" checked={settings.interrupt} onChange={(e) => set("interrupt", e.target.checked)} className="mt-0.5 accent-indigo-400" />
+        <span>
+          <span className="text-slate-200">Unterbrechen durch Sprechen</span>
+          <span className="block text-[11px] text-slate-500">Interviewer verstummt, sobald Sie reden. Nur mit Headset – über Lautsprecher hört das Mikrofon die Stimme selbst.</span>
+        </span>
+      </label>
+      <label className="flex items-center gap-2.5">
+        <input type="checkbox" checked={settings.debug} onChange={(e) => set("debug", e.target.checked)} className="accent-indigo-400" />
+        <span className="text-slate-200">Debug: Latenz anzeigen</span>
+      </label>
     </div>
   );
 }

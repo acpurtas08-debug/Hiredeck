@@ -18,6 +18,8 @@ Voraussetzungen: Python 3.11+, Node 18+, Git, Google Chrome.
 
 Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe über die Web Speech API). Mikrofon erlauben, Headset empfohlen. Ohne Mikrofon geht der Modus „Nur Text“.
 
+Im Interview-Raum (Zahnrad oben rechts): Sprechtempo, Sprechpause bis „Antwort fertig“ (Standard 800 ms), Unterbrechen durch Sprechen (nur mit Headset) und Debug-Anzeige der Latenz. Begrüssung und Firmenvorstellung werden schon bei der Vorbereitung erzeugt; danach streamt Gemini satzweise, und der Interviewer reagiert sofort mit einer kurzen Bestätigung.
+
 ## Vor der Demo
 
 - Funktionstest aller Bereiche (Go/No-Go, ca. 30 s): `.venv\Scripts\python.exe scripts\demo_check.py --llm`

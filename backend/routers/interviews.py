@@ -4,7 +4,7 @@ import threading
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
@@ -196,6 +196,8 @@ def _prepare(sid: int) -> None:
             step("Planungs-Agent: Interviewer und 7 Phasen planen …")
             minutes = DEMO_MINUTES if iv.demo else FULL_MINUTES
             plan = planner.run(job, profile, res, iv.language, minutes, iv.panel)
+            step("Interviewer: Begrüssung und Firmenvorstellung vorbereiten …")
+            plan["opening"] = _pregenerate_opening(plan, res, iv.language)
             iv.plan_json = json.dumps(plan, ensure_ascii=False)
             iv.status = "ready"
             step("Bereit")
@@ -207,19 +209,49 @@ def _prepare(sid: int) -> None:
             step("Fehler")
 
 
-# ------------------------------------------------------------------ Live-Gespräch
-def _turn(iv: InterviewSession, elapsed: float) -> dict:
-    plan = json.loads(iv.plan_json)
+def _pregenerate_opening(plan: dict, research_data: dict, language: str) -> list:
+    """Phase 1 (Begrüssung) und Phase 2 (Firmenvorstellung) schon bei der Vorbereitung erzeugen –
+    damit der Interviewer am Anfang ohne Wartezeit spricht. Fehler sind unkritisch (dann live)."""
+    try:
+        t0 = interviewer.next_turn(plan, research_data, [], 0, 0, 0, language)
+        fake = [{"role": "interviewer", "speaker": t0["speaker"], "text": t0["text"], "phase": 0},
+                {"role": "candidate", "text": "(kurze Antwort)", "phase": 0}]
+        t1 = interviewer.next_turn(plan, research_data, fake, 0, 30, 30, language, no_reaction=True)
+        return [t0, {**t1, "phase": max(t1["phase"], 1)}]
+    except llm.LLMError:
+        return []
+
+
+def _cached_turn(plan: dict, transcript: list, phase: int) -> dict | None:
+    """Vorab erzeugte Eröffnung verwenden: Begrüssung beim Start, Firmenvorstellung nach der ersten Antwort."""
+    opening = plan.get("opening") or []
+    asked = sum(1 for t in transcript if t["role"] == "interviewer")
+    if not transcript and len(opening) > 0:
+        return {**opening[0], "reaction": "neutral"}
+    if phase == 0 and asked == 1 and len(opening) > 1:
+        return {**opening[1], "reaction": "neutral"}
+    return None
+
+
+def _store_turn(iv: InterviewSession, t: dict, elapsed: float) -> dict:
     transcript = json.loads(iv.transcript_json or "[]")
-    t = interviewer.next_turn(plan, json.loads(iv.research_json or "{}"), transcript, iv.current_phase,
-                              max(0.0, elapsed - iv.phase_started_s), elapsed, iv.language)
     if t["phase"] != iv.current_phase:
         iv.current_phase = t["phase"]
         iv.phase_started_s = elapsed
     turn = {"role": "interviewer", "speaker": t["speaker"], "text": t["text"], "phase": t["phase"], "t": elapsed}
     transcript.append(turn)
     iv.transcript_json = json.dumps(transcript, ensure_ascii=False)
-    return {"turn": turn, "phase": iv.current_phase, "done": t["interview_done"]}
+    return {"turn": turn, "phase": iv.current_phase, "done": t["interview_done"], "reaction": t.get("reaction", "neutral")}
+
+
+# ------------------------------------------------------------------ Live-Gespräch
+def _turn(iv: InterviewSession, elapsed: float) -> dict:
+    plan = json.loads(iv.plan_json)
+    transcript = json.loads(iv.transcript_json or "[]")
+    t = _cached_turn(plan, transcript, iv.current_phase) or interviewer.next_turn(
+        plan, json.loads(iv.research_json or "{}"), transcript, iv.current_phase,
+        max(0.0, elapsed - iv.phase_started_s), elapsed, iv.language)
+    return _store_turn(iv, t, elapsed)
 
 
 @router.post("/{sid}/start")
@@ -259,6 +291,93 @@ def _evaluate(sid: int, idx: int, question: str, answer: str, phase_title: str, 
         iv.evals_json = json.dumps(evals, ensure_ascii=False)
         s.add(iv)
         s.commit()
+
+
+def _record_answer(sid: int, body: AnswerIn):
+    """Antwort ins Transkript schreiben. Gibt eine Funktion zurück, die die stille Bewertung startet
+    (beim Stream erst NACH dem Interviewer-Beitrag – sonst konkurrieren beide ums Rate-Limit)."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Leere Antwort.")
+    profile, goals, _ = profile_store.load()
+    with _lock(sid), Session(engine, expire_on_commit=False) as s:
+        iv, _ = _load(s, sid)
+        if iv.status != "running":
+            raise HTTPException(409, "Interview läuft nicht.")
+        plan = json.loads(iv.plan_json)
+        transcript = json.loads(iv.transcript_json or "[]")
+        last_q = next((t["text"] for t in reversed(transcript) if t["role"] == "interviewer"), "")
+        transcript.append({"role": "candidate", "text": text, "phase": iv.current_phase, "t": body.elapsed_s})
+        iv.transcript_json = json.dumps(transcript, ensure_ascii=False)
+        idx = len(transcript) - 1
+        phase_title = plan["phases"][iv.current_phase]["title"]
+        s.add(iv)
+        s.commit()
+    def start_eval():
+        th = threading.Thread(target=_evaluate, args=(sid, idx, last_q, text, phase_title, profile_brief(profile, goals)), daemon=True)
+        th.start()
+        _eval_threads.setdefault(sid, []).append(th)
+    return start_eval
+
+
+@router.post("/{sid}/answer_stream")
+def answer_stream(sid: int, body: AnswerIn):
+    """Wie /answer, aber gestreamt (NDJSON): meta → sentence … → end.
+    Der Raum spricht den ersten Satz, während Gemini den Rest noch schreibt."""
+    start_eval = _record_answer(sid, body)
+    with Session(engine, expire_on_commit=False) as s:
+        iv, _ = _load(s, sid)
+        plan = json.loads(iv.plan_json)
+        research_data = json.loads(iv.research_json or "{}")
+        transcript = json.loads(iv.transcript_json or "[]")
+        phase, phase_started, lang = iv.current_phase, iv.phase_started_s, iv.language
+    elapsed = body.elapsed_s
+
+    def line(obj: dict) -> str:
+        return json.dumps(obj, ensure_ascii=False) + "\n"
+
+    def gen():
+        try:
+            yield from _gen()
+        finally:
+            start_eval()
+
+    def _gen():
+        result = None
+        try:
+            cached = _cached_turn(plan, transcript, phase)
+            if cached:
+                yield line({"type": "meta", "speaker": cached["speaker"], "phase": cached["phase"],
+                            "reaction": "neutral", "done": False})
+                sentences, rest = interviewer.split_sentences(cached["text"] + " ")
+                for snt in sentences + ([rest.strip()] if rest.strip() else []):
+                    yield line({"type": "sentence", "text": snt})
+                result = cached
+            else:
+                for kind, data in interviewer.next_turn_stream(plan, research_data, transcript, phase,
+                                                               max(0.0, elapsed - phase_started), elapsed, lang):
+                    if kind == "meta":
+                        yield line({"type": "meta", "speaker": data["speaker"], "phase": data["phase"],
+                                    "reaction": data["reaction"], "done": data["interview_done"]})
+                    elif kind == "sentence":
+                        yield line({"type": "sentence", "text": data})
+                    else:
+                        result = data
+        except llm.LLMError as e:
+            yield line({"type": "error", "message": str(e)})
+            return
+        if not result or not result.get("text"):
+            yield line({"type": "error", "message": "Leere Antwort vom Modell."})
+            return
+        with _lock(sid), Session(engine, expire_on_commit=False) as s:
+            iv2, _ = _load(s, sid)
+            res = _store_turn(iv2, result, elapsed)
+            s.add(iv2)
+            s.commit()
+        yield line({"type": "end", **res})
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/{sid}/answer")
