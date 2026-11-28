@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 import documents
+import events
 import llm
 import profile_store
 from agents import writer
@@ -105,7 +106,20 @@ def generate(app_id: int):
         s.add(a)
         s.commit()
         shutil.rmtree(APP_DIR / str(app_id), ignore_errors=True)
+        link = f"/bewerbungen/{app_id}"
+        events.log("Schreiber", f"Anschreiben + Lebenslauf für {j.company} erstellt", link)
+        _log_check(check, j.company, link)
         return _out(a, j, full=True)
+
+
+def _log_check(check: dict, company: str, link: str) -> None:
+    n = len(check.get("issues") or [])
+    if check.get("error"):
+        events.log("Faktencheck", f"{company}: Prüfung nicht verfügbar", link)
+    elif n:
+        events.log("Faktencheck", f"Unterlagen {company}: {n} Aussage(n) ohne Beleg im Profil markiert", link)
+    else:
+        events.log("Faktencheck", f"Unterlagen {company}: alle Aussagen belegt", link)
 
 
 class ApplicationUpdate(BaseModel):
@@ -150,9 +164,11 @@ def recheck(app_id: int):
         if not a.cover_letter:
             raise HTTPException(400, "Noch keine Unterlagen generiert.")
         draft = {"cover_letter": json.loads(a.cover_letter), "cv": json.loads(a.cv_json or "{}")}
-        a.fact_check_json = json.dumps(writer.fact_check(profile, goals, j.model_dump() if j else {}, draft), ensure_ascii=False)
+        check = writer.fact_check(profile, goals, j.model_dump() if j else {}, draft)
+        a.fact_check_json = json.dumps(check, ensure_ascii=False)
         s.add(a)
         s.commit()
+        _log_check(check, j.company if j else "Bewerbung", f"/bewerbungen/{app_id}")
         return _out(a, j, full=True)
 
 
@@ -179,6 +195,7 @@ def approve(app_id: int):
         a.updated_at = utcnow()
         s.add(a)
         s.commit()
+        events.log("Schreiber", f"{j.company if j else 'Bewerbung'} freigegeben – PDF und DOCX erzeugt", f"/bewerbungen/{app_id}")
         return _out(a, j, full=True)
 
 

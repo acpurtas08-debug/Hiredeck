@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlmodel import Session, select
 
+import events
 import llm
 from agents import mail_classifier
 from config import DATA_DIR, ROOT_DIR, GMAIL_CREDENTIALS_PATH
@@ -188,6 +189,7 @@ def process(mails: list[dict], persist: bool = True) -> dict:
                     change = f"{app['status']} → {new}"
                     result["updates"].append({"company": app["company"], "change": change, "category": c["category"], "subject": row["subject"]})
                     if persist:
+                        events.log("Gmail-Sync", f"{c['category']} von {app['company']} erkannt → Status „{new}“", f"/bewerbungen/{app['id']}")
                         a = s.get(Application, app["id"])
                         a.status = new
                         a.updated_at = utcnow()
@@ -237,6 +239,8 @@ def sync(days: int = 90, limit: int = 150) -> dict:
         result["fetched"] = len(ids)
         result["new"] = len(new_ids)
         _save_state(last_sync=datetime.now().isoformat(timespec="seconds"))
+        if result["new"]:
+            events.log("Gmail-Sync", f"{result['new']} neue Mails geprüft, {result['relevant']} bewerbungsrelevant", "/bewerbungen")
         return result
     finally:
         _sync_lock.release()
@@ -298,6 +302,7 @@ def import_unassigned() -> dict:
                 s.commit()
                 app_id = app.id
                 created.append({"company": job.company, "title": job.title, "status": status, "mails": len(group)})
+                events.log("Gmail-Sync", f"Bewerbung bei {job.company} aus Mails übernommen (Status „{status}“)", f"/bewerbungen/{app_id}")
             for m in group:
                 m.application_id = app_id
                 s.add(m)

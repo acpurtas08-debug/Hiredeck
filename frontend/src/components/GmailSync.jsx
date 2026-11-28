@@ -5,29 +5,29 @@ import { api } from "../api.js";
 
 export const CATEGORY_CLS = {
   "Eingangsbestätigung": "bg-sky-50 text-sky-700",
-  Absage: "bg-rose-50 text-rose-700",
+  Absage: "bg-err-bg text-err",
   "Interview-Einladung": "bg-violet-50 text-violet-700",
-  "Online-Test": "bg-amber-50 text-amber-700",
-  Angebot: "bg-emerald-50 text-emerald-700",
-  Sonstiges: "bg-slate-100 text-slate-600",
+  "Online-Test": "bg-warn-bg text-warn",
+  Angebot: "bg-ok-bg text-ok-text",
+  Sonstiges: "bg-chip text-ink-2",
 };
 
 export function MailList({ mails, apps }) {
-  if (!mails.length) return <p className="text-sm text-slate-500">Noch keine bewerbungsrelevanten Mails.</p>;
+  if (!mails.length) return <p className="text-sm text-muted">Noch keine bewerbungsrelevanten Mails.</p>;
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-line-soft">
       {mails.map((m) => {
         const app = apps?.find((a) => a.id === m.application_id);
         return (
           <li key={m.id} className="flex gap-3 py-2.5 text-sm">
             <span className={`h-fit shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${CATEGORY_CLS[m.category] || CATEGORY_CLS.Sonstiges}`}>{m.category}</span>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-medium text-slate-800">{m.subject}</div>
-              <div className="text-slate-500">{m.summary}</div>
-              <div className="mt-0.5 text-xs text-slate-400">
+              <div className="truncate font-medium text-ink">{m.subject}</div>
+              <div className="text-muted">{m.summary}</div>
+              <div className="mt-0.5 text-xs text-muted">
                 {m.sender.replace(/<.*>/, "").trim()} · {m.received_at?.slice(0, 16)}
                 {app ? ` · Bewerbung: ${app.job?.company}` : m.company ? ` · ${m.company} (keine Bewerbung im Cockpit)` : ""}
-                {m.status_change && <span className="ml-1 font-medium text-indigo-600">· Status {m.status_change}</span>}
+                {m.status_change && <span className="ml-1 font-medium text-accent">· Status {m.status_change}</span>}
               </div>
             </div>
           </li>
@@ -122,29 +122,29 @@ export default function GmailSync({ apps, onStatusChanged }) {
   if (!st) return null;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="rounded-[16px] border border-line bg-card shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center gap-3 px-5 py-3">
-        <Mail size={18} className="text-slate-500" />
+        <Mail size={18} className="text-muted" />
         <div className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold text-slate-700">Gmail-Sync</span>{" "}
+          <span className="font-semibold text-ink-2">Gmail-Sync</span>{" "}
           {st.connected ? (
-            <span className="text-slate-500">
+            <span className="text-muted">
               · verbunden{st.email ? ` mit ${st.email}` : ""} · nur Lesezugriff
               {st.last_sync && ` · zuletzt ${new Date(st.last_sync).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" })}`}
             </span>
           ) : st.connect_state === "running" ? (
-            <span className="inline-flex items-center gap-2 text-indigo-600">
+            <span className="inline-flex items-center gap-2 text-accent">
               <Loader2 size={13} className="animate-spin" /> Warte auf Google-Anmeldung …
               {st.auth_url && (
-                <a href={st.auth_url} target="_blank" rel="noreferrer" className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500">
+                <a href={st.auth_url} target="_blank" rel="noreferrer" className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-hover">
                   Google-Anmeldung öffnen
                 </a>
               )}
             </span>
           ) : !st.credentials_file ? (
-            <span className="text-amber-700">· OAuth-Datei fehlt (data/credentials.json) – Einrichtung siehe README</span>
+            <span className="text-warn">· OAuth-Datei fehlt (data/credentials.json) – Einrichtung siehe README</span>
           ) : (
-            <span className="text-slate-500">· nicht verbunden</span>
+            <span className="text-muted">· nicht verbunden</span>
           )}
         </div>
         {st.connected ? (
@@ -169,13 +169,13 @@ export default function GmailSync({ apps, onStatusChanged }) {
         )}
       </div>
       {(msg || error || st.connect_error) && (
-        <div className={`flex items-start gap-2 border-t border-slate-100 px-5 py-2.5 text-sm ${error || st.connect_error ? "text-rose-700" : "text-emerald-700"}`}>
+        <div className={`flex items-start gap-2 border-t border-line-soft px-5 py-2.5 text-sm ${error || st.connect_error ? "text-err" : "text-ok-text"}`}>
           {error || st.connect_error ? <AlertTriangle size={15} className="mt-0.5" /> : <CheckCircle2 size={15} className="mt-0.5" />}
           {error || (st.connect_error && `Anmeldung fehlgeschlagen: ${st.connect_error}`) || msg}
         </div>
       )}
       {open && st.connected && (
-        <div className="border-t border-slate-100 px-5 py-2">
+        <div className="border-t border-line-soft px-5 py-2">
           <MailList mails={mails} apps={apps} />
         </div>
       )}

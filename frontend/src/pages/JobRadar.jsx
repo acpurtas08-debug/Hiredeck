@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ExternalLink, Pencil, Plus, Radar, RefreshCw, Search, Send, Trash2, X } from "lucide-react";
 import PageHeader from "../components/PageHeader.jsx";
 import { Button, Card, ErrorBox, Field, Input, ScoreBadge, Select } from "../components/ui.jsx";
 import { api } from "../api.js";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 const CONTRACTS = ["", "Praktikum", "Werkstudent", "Vollzeit"];
 const SIZES = ["", "Startup", "Mittelstand", "Boutique", "Großunternehmen"];
@@ -15,13 +16,13 @@ const PORTAL_CLS = {
   linkedin: "bg-sky-50 text-sky-700",
   indeed: "bg-violet-50 text-violet-700",
   glassdoor: "bg-teal-50 text-teal-700",
-  jobs_ch: "bg-rose-50 text-rose-700",
+  jobs_ch: "bg-err-bg text-err",
   jobup: "bg-pink-50 text-pink-700",
   stepstone: "bg-blue-50 text-blue-700",
   arbeitsagentur: "bg-red-50 text-red-700",
-  efinancialcareers: "bg-amber-50 text-amber-700",
-  karriere_at: "bg-emerald-50 text-emerald-700",
-  gmail: "bg-slate-100 text-slate-600",
+  efinancialcareers: "bg-warn-bg text-warn",
+  karriere_at: "bg-ok-bg text-ok-text",
+  gmail: "bg-chip text-ink-2",
 };
 
 const EMPTY = { name: "", keywords: "", field: "", location: "", contract_type: "Praktikum", company_size: "", portals: "" };
@@ -52,9 +53,9 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
       <div className="w-full max-w-lg rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-line-soft px-6 py-4">
           <h2 className="font-semibold">{initial?.id ? "Tracker bearbeiten" : "Neuer Tracker"}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
+          <button onClick={onClose} className="text-muted hover:text-ink-2">
             <X size={18} />
           </button>
         </div>
@@ -102,21 +103,21 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
                     type="button"
                     onClick={() => setT({ ...t, portals: (on ? portals.filter((p) => p !== s.id) : [...portals, s.id]).join(",") })}
                     className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                      on ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 text-slate-600"
+                      on ? "border-accent bg-accent text-white" : "border-line text-ink-2"
                     }`}
                   >
                     {s.label}
-                    {s.region && <span className={`ml-1 font-normal ${on ? "text-indigo-200" : "text-slate-400"}`}>{s.region}</span>}
+                    {s.region && <span className={`ml-1 font-normal ${on ? "text-indigo-200" : "text-muted"}`}>{s.region}</span>}
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">
+            <p className="mt-1.5 text-xs text-muted">
               Regionale Portale werden nur für passende Standorte abgefragt (z. B. Arbeitsagentur/StepStone für DE, jobs.ch für CH, karriere.at für AT).
             </p>
           </Field>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
+        <div className="flex justify-end gap-2 border-t border-line-soft px-6 py-4">
           <Button variant="secondary" onClick={onClose}>
             Abbrechen
           </Button>
@@ -134,23 +135,23 @@ function RunPanel({ run }) {
   const pct = run.to_score ? Math.round((run.scored / run.to_score) * 100) : 0;
   const running = run.state === "running";
   return (
-    <div className={`rounded-xl border px-5 py-4 text-sm ${running ? "border-indigo-200 bg-indigo-50/60" : "border-slate-200 bg-white"}`}>
+    <div className={`rounded-xl border px-5 py-4 text-sm ${running ? "border-accent-line bg-accent-soft" : "border-line bg-white"}`}>
       <div className="flex items-center gap-3">
         {running ? (
-          <RefreshCw size={16} className="animate-spin text-indigo-600" />
+          <RefreshCw size={16} className="animate-spin text-accent" />
         ) : run.state === "error" ? (
           <AlertTriangle size={16} className="text-rose-500" />
         ) : (
-          <CheckCircle2 size={16} className="text-emerald-600" />
+          <CheckCircle2 size={16} className="text-ok-text" />
         )}
-        <span className="font-medium text-slate-700">{run.step}</span>
-        <span className="ml-auto text-slate-500">
+        <span className="font-medium text-ink-2">{run.step}</span>
+        <span className="ml-auto text-muted">
           {run.found} gefunden · {run.new} neu · {run.scored}/{run.to_score} bewertet
         </span>
       </div>
       {running && run.to_score > 0 && (
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
-          <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
         </div>
       )}
       {run.portals && Object.keys(run.portals).length > 0 && (
@@ -159,7 +160,7 @@ function RunPanel({ run }) {
             <span
               key={id}
               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${
-                p.state === "läuft" ? "bg-indigo-100 text-indigo-700" : p.state === "fehler" ? "bg-amber-100 text-amber-800" : p.found ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+                p.state === "läuft" ? "bg-indigo-100 text-accent-hover" : p.state === "fehler" ? "bg-amber-100 text-amber-800" : p.found ? "bg-ok-bg text-ok-text" : "bg-chip text-muted"
               }`}
               title={p.state === "fehler" ? "Portal hat geblockt oder Fehler geliefert" : p.found ? "" : "keine Treffer oder für diesen Standort nicht zuständig"}
             >
@@ -170,7 +171,7 @@ function RunPanel({ run }) {
         </div>
       )}
       {run.errors?.length > 0 && (
-        <ul className="mt-3 space-y-1 text-xs text-amber-700">
+        <ul className="mt-3 space-y-1 text-xs text-warn">
           {run.errors.map((e, i) => (
             <li key={i} className="flex gap-1.5">
               <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {e}
@@ -190,6 +191,15 @@ export default function JobRadar() {
   const [jobs, setJobs] = useState([]);
   const [run, setRun] = useState(null);
   const [modal, setModal] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  // Command-Palette "Neuen Tracker anlegen" -> /stellen?neu=1 öffnet den Dialog
+  useEffect(() => {
+    if (params.get("neu")) {
+      setModal({});
+      setParams({}, { replace: true });
+    }
+  }, [params, setParams]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [minScore, setMinScore] = useState(0);
@@ -284,19 +294,19 @@ export default function JobRadar() {
         </Button>
       </PageHeader>
 
-      <div className="space-y-5 p-8">
+      <div className="space-y-5">
         <ErrorBox>{error}</ErrorBox>
 
         {trackers === null ? (
-          <p className="text-sm text-slate-500">Lade …</p>
+          <PageSkeleton />
         ) : trackers.length === 0 ? (
           <Card>
             <div className="flex flex-col items-center py-12 text-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <Radar size={22} />
               </div>
               <h3 className="font-semibold">Noch kein Tracker</h3>
-              <p className="mt-1 max-w-md text-sm text-slate-500">
+              <p className="mt-1 max-w-md text-sm text-muted">
                 Ein Tracker ist ein gespeicherter Suchauftrag: Suchbegriffe, Standorte, Vertragsart und Portale.
               </p>
               <Button className="mt-5" icon={Plus} onClick={() => setModal({})}>
@@ -312,11 +322,11 @@ export default function JobRadar() {
                   key={t.id}
                   onClick={() => setActiveId(t.id)}
                   className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition ${
-                    t.id === activeId ? "border-indigo-600 bg-white text-indigo-700 shadow-sm" : "border-slate-200 bg-white/60 text-slate-600 hover:bg-white"
+                    t.id === activeId ? "border-accent bg-white text-accent-hover shadow-sm" : "border-line bg-white/60 text-ink-2 hover:bg-white"
                   }`}
                 >
                   {t.name}
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${t.id === activeId ? "bg-indigo-100" : "bg-slate-100"}`}>{t.job_count}</span>
+                  <span className={`num rounded-full px-2 py-0.5 text-xs ${t.id === activeId ? "bg-accent-soft text-accent-hover" : "bg-chip"}`}>{t.job_count}</span>
                 </button>
               ))}
             </div>
@@ -326,13 +336,13 @@ export default function JobRadar() {
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{active.name}</div>
-                    <div className="mt-0.5 truncate text-sm text-slate-500">
+                    <div className="mt-0.5 truncate text-sm text-muted">
                       {[active.keywords, active.location, active.contract_type, active.field].filter(Boolean).join(" · ")}
                     </div>
                   </div>
                   <div className="text-right text-sm">
-                    <div className="font-semibold text-emerald-600">{active.top_count} Top-Treffer</div>
-                    <div className="text-xs text-slate-400">Score ≥ 70</div>
+                    <div className="font-semibold text-ok-text"><span className="num">{active.top_count}</span> Top-Treffer</div>
+                    <div className="text-xs text-muted">Score ≥ 70</div>
                   </div>
                   <div className="flex gap-1">
                     <Button variant="ghost" icon={Pencil} onClick={() => setModal(active)} title="Bearbeiten" />
@@ -349,7 +359,7 @@ export default function JobRadar() {
 
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative min-w-[240px] flex-1">
-                <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+                <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
                 <Input className="pl-9" placeholder="Firma, Titel oder Ort suchen" value={q} onChange={(e) => setQ(e.target.value)} />
               </div>
               <Select className="w-44" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
@@ -366,19 +376,19 @@ export default function JobRadar() {
                   </option>
                 ))}
               </Select>
-              <span className="text-sm text-slate-500">
-                {filtered.length} von {jobs.length} Stellen
+              <span className="text-sm text-muted">
+                <span className="num">{filtered.length}</span> von <span className="num">{jobs.length}</span> Stellen
               </span>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-[16px] border border-line bg-card shadow-[var(--shadow-card)]">
               {filtered.length === 0 ? (
-                <div className="p-12 text-center text-sm text-slate-500">
+                <div className="p-12 text-center text-sm text-muted">
                   {jobs.length ? "Keine Stellen für diese Filter." : "Noch keine Stellen – „Jetzt aktualisieren“ startet die Suche."}
                 </div>
               ) : (
                 <table className="w-full text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  <thead className="border-b border-line bg-page text-left text-xs font-medium tracking-wide text-muted uppercase">
                     <tr>
                       <th className="w-16 px-4 py-3">Score</th>
                       <th className="px-4 py-3">Stelle</th>
@@ -388,7 +398,7 @@ export default function JobRadar() {
                       <th className="w-48 px-4 py-3" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-line-soft">
                     {filtered.map((j) => (
                       <FragmentRow
                         key={j.id}
@@ -426,30 +436,30 @@ export default function JobRadar() {
 function FragmentRow({ job: j, open, onToggle, onApply, onOpenApp }) {
   return (
     <>
-      <tr className="cursor-pointer transition hover:bg-slate-50" onClick={onToggle}>
+      <tr className="cursor-pointer transition hover:bg-page" onClick={onToggle}>
         <td className="px-4 py-3">
           <ScoreBadge score={j.match_score} />
         </td>
         <td className="px-4 py-3">
-          <div className="font-medium text-slate-800">{j.title}</div>
-          <div className="text-slate-500">{j.company}</div>
+          <div className="font-medium text-ink">{j.title}</div>
+          <div className="text-muted">{j.company}</div>
         </td>
-        <td className="px-4 py-3 text-slate-600">{j.location}</td>
+        <td className="px-4 py-3 text-ink-2">{j.location}</td>
         <td className="px-4 py-3">
-          <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${PORTAL_CLS[j.portal] || "bg-slate-100 text-slate-600"}`}>
+          <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${PORTAL_CLS[j.portal] || "bg-chip text-ink-2"}`}>
             {PORTAL_LABEL[j.portal] || j.portal}
           </span>
         </td>
-        <td className="px-4 py-3 whitespace-nowrap text-slate-500">{j.posted_at ? new Date(j.posted_at).toLocaleDateString("de-CH") : "–"}</td>
+        <td className="num px-4 py-3 text-[13px] whitespace-nowrap text-muted">{j.posted_at ? new Date(j.posted_at).toLocaleDateString("de-CH") : "–"}</td>
         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-end gap-1">
             {j.url && (
-              <a href={j.url} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Anzeige öffnen">
+              <a href={j.url} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-muted hover:bg-chip hover:text-ink-2" title="Anzeige öffnen">
                 <ExternalLink size={16} />
               </a>
             )}
             {j.application ? (
-              <button onClick={onOpenApp} className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100">
+              <button onClick={onOpenApp} className="rounded-lg bg-ok-bg px-3 py-1.5 text-xs font-medium text-ok-text hover:bg-emerald-100">
                 {j.application.status}
               </button>
             ) : (
@@ -461,10 +471,10 @@ function FragmentRow({ job: j, open, onToggle, onApply, onOpenApp }) {
         </td>
       </tr>
       {open && (
-        <tr className="bg-slate-50/70">
+        <tr className="bg-page">
           <td />
-          <td colSpan={5} className="px-4 pt-1 pb-4 text-sm text-slate-600">
-            <span className="font-medium text-slate-700">Warum dieser Score: </span>
+          <td colSpan={5} className="px-4 pt-1 pb-4 text-sm text-ink-2">
+            <span className="font-medium text-ink-2">Warum dieser Score: </span>
             {j.match_reason || "Noch nicht bewertet."}
           </td>
         </tr>

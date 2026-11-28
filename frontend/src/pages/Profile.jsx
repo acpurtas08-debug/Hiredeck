@@ -3,6 +3,7 @@ import { FileUp, GraduationCap, Plus, Save, Sparkles, Trash2, Briefcase } from "
 import PageHeader from "../components/PageHeader.jsx";
 import { Button, Card, ErrorBox, Field, Input, TagInput, TextArea, ToggleChips } from "../components/ui.jsx";
 import { api } from "../api.js";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 const REGIONS = ["Deutschland", "Schweiz", "Österreich", "DACH", "Europa"];
 const SIZES = ["Startup", "Mittelstand", "Boutique", "Großunternehmen", "Bulge Bracket"];
@@ -27,7 +28,7 @@ function Station({ item, kind, onChange, onRemove }) {
   const isExp = kind === "experience";
   const listKey = isExp ? "achievements" : "details";
   return (
-    <div className="rounded-lg border border-slate-200 p-4">
+    <div className="rounded-lg border border-line p-4">
       <div className="grid grid-cols-2 gap-3">
         <Field label={isExp ? "Rolle" : "Abschluss"}>
           <Input value={(isExp ? item.role : item.degree) || ""} onChange={set(isExp ? "role" : "degree")} />
@@ -134,7 +135,7 @@ export default function Profile() {
     return (
       <>
         <PageHeader title="Profil" />
-        <div className="p-8">{error ? <ErrorBox>{error}</ErrorBox> : <p className="text-sm text-slate-500">Lade …</p>}</div>
+        <div>{error ? <ErrorBox>{error}</ErrorBox> : <PageSkeleton />}</div>
       </>
     );
 
@@ -158,17 +159,17 @@ export default function Profile() {
         </div>
       </PageHeader>
 
-      <div className="space-y-6 p-8">
+      <div className="space-y-6">
         <ErrorBox>{error}</ErrorBox>
 
         {!hasData && (
           <Card>
             <div className="flex flex-col items-center py-10 text-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <Sparkles size={22} />
               </div>
               <h3 className="font-semibold">Noch kein Profil</h3>
-              <p className="mt-1 max-w-md text-sm text-slate-500">
+              <p className="mt-1 max-w-md text-sm text-muted">
                 {profile.cv_available
                   ? "Lebenslauf liegt unter data/cv.pdf. Gemini liest ihn aus und baut daraus dein Profil."
                   : "Lade deinen Lebenslauf als PDF hoch. Gemini liest ihn aus und baut daraus dein Profil."}
@@ -280,7 +281,7 @@ export default function Profile() {
 
             <Card title="Regeln für Anschreiben">
               <TextArea rows={4} value={lines(goals.rules)} onChange={(e) => setGoals("rules", fromLines(e.target.value))} />
-              <p className="mt-2 text-xs text-slate-500">Eine Regel pro Zeile. Der Schreib-Agent hält sich an diese Vorgaben.</p>
+              <p className="mt-2 text-xs text-muted">Eine Regel pro Zeile. Der Schreib-Agent hält sich an diese Vorgaben.</p>
             </Card>
           </div>
         </div>

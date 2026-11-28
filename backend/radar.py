@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from sqlmodel import Session, select
 
+import events
 import llm
 import profile_store
 from agents import matcher
@@ -63,7 +64,11 @@ def _run(tracker_id: int, rescore: bool) -> None:
             if not t:
                 raise RuntimeError("Tracker nicht gefunden")
             _search(s, t, st)
+            active = [p["label"] for p in st["portals"].values() if p["found"]]
+            events.log("Radar", f"„{t.name}“: {st['new']} neue Stellen aus {len(active)} Portalen ({st['found']} Treffer gesamt)", "/stellen")
             _score(s, t, st, rescore)
+            if st["scored"]:
+                events.log("Matcher", f"{st['scored']} Stellen bewertet, {st.get('top', 0)} davon mit Score ≥ 80", "/stellen")
         st["state"] = "done"
         st["step"] = "Fertig"
     except Exception as e:  # noqa: BLE001
@@ -157,6 +162,7 @@ def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:
             if j.id in scores:
                 j.match_score = scores[j.id]["score"]
                 j.match_reason = scores[j.id]["reason"]
+                st["top"] = st.get("top", 0) + int(j.match_score >= 80)
                 s.add(j)
         s.commit()
         st["scored"] += len(batch)

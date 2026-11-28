@@ -102,6 +102,16 @@ class Mail(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class AgentEvent(SQLModel, table=True):
+    """Aktivitäts-Feed: jeder Agent schreibt hier kurz, was er getan hat (Command Center)."""
+    __tablename__ = "agent_events"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    agent: str  # Radar, Matcher, Schreiber, Faktencheck, Gmail-Sync, Recherche, Planer, Interviewer, Bewerter, CV-Parser
+    text: str
+    link: str = ""  # Route im Frontend, z. B. /bewerbungen/3
+
+
 STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"]
 
 

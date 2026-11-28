@@ -21,7 +21,7 @@ Für das Demo-Video bzw. die Live-Demo (Ziel: ca. 7 Minuten) und die 7-Folien-Pr
 
 | # | Zeit | Bereich | Was du klickst | Was du sagst (Stichworte) |
 |---|------|---------|----------------|---------------------------|
-| 1 | 0:00–0:30 | Start | Cockpit-Startseite, Sidebar zeigen | Problem: Dutzende Portale, jede Bewerbung neu tippen, Interviews kaum übbar. Ziel: alles unter einem Dach, **0 € Kosten**, lokal. |
+| 1 | 0:00–0:30 | Command Center | Startseite: KPIs zählen hoch, Top-Chancen, „Agenten-Aktivität“ (Live), Pipeline; „Jetzt scannen“ klicken → neue Einträge gleiten ein | Problem: Dutzende Portale, jede Bewerbung neu tippen, Interviews kaum übbar. Ziel: alles unter einem Dach, **0 € Kosten**, lokal. |
 | 2 | 0:30–1:00 | Profil | Profil öffnen, Stationen + Ziele zeigen | CV-PDF → Gemini extrahiert strukturiertes Profil. Alles editierbar. Regeln: kein Satz zu Sprachen, Nachname „Purtas“. |
 | 3 | 1:00–2:00 | Stellen-Radar | Tracker „M&A Praktikum Zürich“, Filter „Score ≥ 85“, eine Zeile aufklappen | 8 Portale (LinkedIn, StepStone, Arbeitsagentur, eFinancialCareers, Indeed, jobs.ch, jobup.ch, karriere.at) parallel in ~15 s, Dubletten auch portalübergreifend entfernt, **Match-Score mit Begründung**. Fachfremde Stellen landen bei 0. (Optional live: „Jetzt aktualisieren“ dauert 30–40 s → im Video schneiden.) |
 | 4 | 2:00–3:15 | Bewerbung | „Bewerben“ bei einer Top-Stelle → Karte öffnen → „Unterlagen generieren“ (im Video schneiden) → Anschreiben, Lebenslauf, Fakten-Check, „Was der Agent angepasst hat“ → einen Satz ändern → „Freigeben“ → PDF öffnen | Schreib-Agent nutzt **nur Fakten aus dem Profil**. Zweiter Agent prüft jede Aussage. **Human-in-the-loop**: erst nach meiner Freigabe entstehen PDF/DOCX. |

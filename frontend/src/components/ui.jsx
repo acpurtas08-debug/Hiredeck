@@ -1,65 +1,59 @@
+// Gemeinsame UI-Bausteine der Seiten. Gleiche Schnittstelle wie vorher, Optik jetzt über die
+// Design-Tokens (Hybrid-Stil) und shadcn/ui-Komponenten.
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button as UIButton } from "./ui/button.jsx";
+import { Card as UICard } from "./ui/card.jsx";
 
 export function Card({ title, action, children, className = "" }) {
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
+    <UICard className={className}>
       {title && (
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
+        <div className="flex items-center justify-between gap-3 border-b border-line-soft px-[22px] py-3.5">
+          <h2 className="text-base font-bold text-ink">{title}</h2>
           {action}
         </div>
       )}
-      <div className="p-5">{children}</div>
-    </section>
+      <div className="p-[22px]">{children}</div>
+    </UICard>
   );
 }
 
-const VARIANTS = {
-  primary: "bg-indigo-600 text-white hover:bg-indigo-500 disabled:bg-indigo-300",
-  secondary: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:text-slate-400",
-  ghost: "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
-  danger: "text-rose-600 hover:bg-rose-50",
-};
-
 export function Button({ variant = "primary", loading, icon: Icon, children, className = "", ...props }) {
+  // kleine Buttons (bisher über className "text-xs" gesteuert) und reine Icon-Buttons erkennen
+  const size = /text-xs|py-1\b|py-0/.test(className) ? "sm" : !children && Icon ? "icon" : "default";
   return (
-    <button
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
-      disabled={loading || props.disabled}
-      {...props}
-    >
+    <UIButton variant={variant} size={size} className={cn(className)} disabled={loading || props.disabled} {...props}>
       {loading ? <Loader2 size={16} className="animate-spin" /> : Icon && <Icon size={16} />}
       {children}
-    </button>
+    </UIButton>
   );
 }
 
 export function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
+      <span className="label-caps mb-1.5 block">{label}</span>
       {children}
     </label>
   );
 }
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
+  "w-full rounded-[10px] border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-[#8A90A2] focus:border-accent focus:ring-2 focus:ring-accent-soft";
 
 export function Input({ className = "", ...props }) {
-  return <input className={`${inputCls} ${className}`} {...props} />;
+  return <input className={cn(inputCls, "h-10", className)} {...props} />;
 }
 
 export function TextArea({ className = "", ...props }) {
-  return <textarea className={`${inputCls} resize-y ${className}`} {...props} />;
+  return <textarea className={cn(inputCls, "resize-y", className)} {...props} />;
 }
 
 export function Select({ className = "", children, ...props }) {
-  // eigene Breite (w-44 etc.) ersetzt das Standard-w-full
-  const base = /\bw-/.test(className) ? inputCls.replace("w-full ", "") : inputCls;
   return (
-    <select className={`${base} ${className}`} {...props}>
+    <select className={cn(inputCls, "h-10", className)} {...props}>
       {children}
     </select>
   );
@@ -74,17 +68,17 @@ export function TagInput({ value = [], onChange, placeholder }) {
     setText("");
   };
   return (
-    <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100">
+    <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-[10px] border border-line bg-white px-2 py-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft">
       {value.map((v) => (
-        <span key={v} className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
+        <span key={v} className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-hover">
           {v}
-          <button type="button" onClick={() => onChange(value.filter((x) => x !== v))} className="hover:text-indigo-900">
+          <button type="button" onClick={() => onChange(value.filter((x) => x !== v))} className="hover:text-ink" aria-label={`${v} entfernen`}>
             <X size={12} />
           </button>
         </span>
       ))}
       <input
-        className="min-w-[120px] flex-1 border-0 bg-transparent px-1 py-0.5 text-sm outline-none"
+        className="min-w-[120px] flex-1 border-0 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-[#8A90A2]"
         value={text}
         placeholder={value.length ? "" : placeholder}
         onChange={(e) => setText(e.target.value)}
@@ -113,9 +107,10 @@ export function ToggleChips({ options, value = [], onChange }) {
             key={o}
             type="button"
             onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-              on ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-600 hover:border-slate-400"
-            }`}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-semibold transition",
+              on ? "border-accent bg-accent text-white" : "border-line bg-white text-ink-2 hover:border-accent-line"
+            )}
           >
             {o}
           </button>
@@ -125,21 +120,15 @@ export function ToggleChips({ options, value = [], onChange }) {
   );
 }
 
+/** Score als Kachel: grün ≥ 80, Bernstein ≥ 60, rot darunter (wie der Score-Ring im Command Center). */
 export function ScoreBadge({ score }) {
   if (score === null || score === undefined)
-    return <span className="inline-flex h-9 w-11 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-400">–</span>;
-  const cls =
-    score >= 85
-      ? "bg-emerald-100 text-emerald-700"
-      : score >= 65
-        ? "bg-lime-100 text-lime-700"
-        : score >= 40
-          ? "bg-amber-100 text-amber-700"
-          : "bg-slate-100 text-slate-500";
-  return <span className={`inline-flex h-9 w-11 items-center justify-center rounded-lg text-sm font-semibold ${cls}`}>{score}</span>;
+    return <span className="num inline-flex h-9 w-11 items-center justify-center rounded-lg bg-chip text-xs text-muted">–</span>;
+  const cls = score >= 80 ? "bg-ok-bg text-ok-text" : score >= 60 ? "bg-warn-bg text-warn" : "bg-err-bg text-err";
+  return <span className={cn("num inline-flex h-9 w-11 items-center justify-center rounded-lg text-sm font-semibold", cls)}>{score}</span>;
 }
 
 export function ErrorBox({ children }) {
   if (!children) return null;
-  return <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{children}</div>;
+  return <div className="rounded-[10px] border border-[#F5C2BE] bg-err-bg px-4 py-3 text-sm text-err">{children}</div>;
 }

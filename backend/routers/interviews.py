@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 import documents
+import events
 import llm
 import profile_store
 from agents import evaluator, interviewer, planner, research
@@ -190,12 +191,16 @@ def _prepare(sid: int) -> None:
                 step("Recherche-Agent: Websuche zu Unternehmen, News und typischen Fragen …")
                 res = research.run(job, brief, iv.language)
             iv.research_json = json.dumps(res, ensure_ascii=False)
+            link = f"/interview/{sid}"
+            events.log("Recherche", f"Briefing zu {j.company}: {res.get('search_hits', 0)} Suchtreffer, {len(res.get('sources') or [])} Quellen", link)
             step("Planungs-Agent: Interviewer und 7 Phasen planen …")
             minutes = DEMO_MINUTES if iv.demo else FULL_MINUTES
             plan = planner.run(job, profile, res, iv.language, minutes, iv.panel)
             iv.plan_json = json.dumps(plan, ensure_ascii=False)
             iv.status = "ready"
             step("Bereit")
+            names = ", ".join(p.get("name", "") for p in plan.get("interviewers", []))
+            events.log("Planer", f"Interviewplan {j.company}: {minutes} Min., 7 Phasen, Interviewer {names}", link)
         except Exception as e:  # noqa: BLE001
             iv.status = "error"
             iv.error = str(e)[:500]
@@ -232,6 +237,8 @@ def start(sid: int):
             res = _turn(iv, 0.0)
         except llm.LLMError as e:
             raise HTTPException(503, str(e))
+        job = s.get(Job, iv.job_id)
+        events.log("Interviewer", f"Interview mit {job.company if job else 'Stelle'} gestartet", f"/interview/{sid}")
         s.add(iv)
         s.commit()
         return res
@@ -317,6 +324,7 @@ def finish(sid: int, body: FinishIn):
         iv.finished_at = utcnow()
         s.add(iv)
         s.commit()
+        events.log("Bewerter", f"Interview-Bericht {j.company if j else ''} fertig: Note {str(rep.get('overall_grade', '–')).replace('.', ',')}", f"/interview/{sid}/bericht")
         return _out(iv, j)
 
 

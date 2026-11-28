@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
+import events
 import llm
 import profile_store
 from agents import cv_parser
@@ -38,6 +39,7 @@ def parse_cv():
     except llm.LLMError as e:
         raise HTTPException(503, str(e))
     profile_store.save(data=data)
+    events.log("CV-Parser", f"Lebenslauf analysiert: {len(data.get('experience', []))} Stationen, {len(data.get('education', []))} Ausbildungen", "/profil")
     return get_profile()
 
 

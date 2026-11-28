@@ -7,17 +7,18 @@ import PageHeader from "../components/PageHeader.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { Button, Card, ErrorBox, Field, Select } from "../components/ui.jsx";
 import { api } from "../api.js";
+import { PageSkeleton } from "@/components/ui/skeleton";
 import { recognitionSupported } from "../lib/speech.js";
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+    <div className="flex rounded-lg bg-chip p-1 text-sm font-medium">
       {options.map(([v, label]) => (
         <button
           key={String(v)}
           type="button"
           onClick={() => onChange(v)}
-          className={`flex-1 rounded-md px-3 py-1.5 transition ${value === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+          className={`flex-1 rounded-md px-2 py-1.5 text-[13px] whitespace-nowrap transition ${value === v ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
         >
           {label}
         </button>
@@ -28,7 +29,7 @@ function Segmented({ options, value, onChange }) {
 
 function GradeBadge({ grade }) {
   if (grade == null) return null;
-  const cls = grade >= 5 ? "bg-emerald-100 text-emerald-700" : grade >= 4 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700";
+  const cls = grade >= 5 ? "bg-emerald-100 text-ok-text" : grade >= 4 ? "bg-amber-100 text-warn" : "bg-rose-100 text-err";
   return <span className={`rounded-md px-2 py-0.5 text-sm font-semibold ${cls}`}>{grade.toFixed(1)}</span>;
 }
 
@@ -101,7 +102,7 @@ export default function Interview() {
                   <Segmented options={[[false, "Einzeln"], [true, "Panel (2)"]]} value={form.panel} onChange={(v) => setForm({ ...form, panel: v })} />
                 </Field>
               </div>
-              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
+              <div className="flex items-center justify-between rounded-lg bg-page px-4 py-3 text-sm text-ink-2">
                 <span>Recherche und Planung dauern ca. 30–90 Sekunden.</span>
                 <Button icon={Search} loading={busy} disabled={!form.job_id} onClick={create}>
                   Interview vorbereiten
@@ -112,24 +113,24 @@ export default function Interview() {
 
           <Card title="Bisherige Interviews">
             {list.length === 0 ? (
-              <p className="text-sm text-slate-500">Noch keine Interviews.</p>
+              <p className="text-sm text-muted">Noch keine Interviews.</p>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line-soft">
                 {list.map((iv) => (
                   <div key={iv.id} className="flex items-center gap-4 py-3 text-sm">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-slate-800">{iv.company}</div>
-                      <div className="truncate text-slate-500">
+                      <div className="truncate font-medium text-ink">{iv.company}</div>
+                      <div className="truncate text-muted">
                         {new Date(iv.created_at).toLocaleDateString("de-CH")} · {iv.language.toUpperCase()} · {iv.demo ? "Demo" : "Voll"} · {iv.panel ? "Panel" : "Einzel"}
                       </div>
                     </div>
                     <GradeBadge grade={iv.grade} />
                     {iv.status === "finished" ? (
-                      <Link to={`/interview/${iv.id}/bericht`} className="text-indigo-600 hover:underline">
+                      <Link to={`/interview/${iv.id}/bericht`} className="text-accent hover:underline">
                         Bericht
                       </Link>
                     ) : (
-                      <Link to={`/interview/${iv.id}`} className="text-indigo-600 hover:underline">
+                      <Link to={`/interview/${iv.id}`} className="text-accent hover:underline">
                         {iv.status === "preparing" ? "Vorbereitung" : iv.status === "ready" || iv.status === "running" ? "Öffnen" : iv.status}
                       </Link>
                     )}
@@ -149,24 +150,24 @@ export default function Interview() {
               <Avatar gender="f" size={110} />
               <Avatar gender="m" size={110} />
             </div>
-            <ul className="mt-4 space-y-2 text-sm text-slate-600">
-              <li className="flex gap-2"><Search size={16} className="mt-0.5 shrink-0 text-indigo-500" /> <b>Recherche-Agent</b> durchsucht das Web nach Unternehmen, News und typischen Fragen.</li>
-              <li className="flex gap-2"><BookOpen size={16} className="mt-0.5 shrink-0 text-indigo-500" /> <b>Planungs-Agent</b> erfindet die Interviewer und plant 7 Phasen.</li>
-              <li className="flex gap-2"><Users size={16} className="mt-0.5 shrink-0 text-indigo-500" /> <b>Interviewer-Agent</b> führt das Gespräch live, eine Frage pro Runde, hakt nach.</li>
-              <li className="flex gap-2"><FileText size={16} className="mt-0.5 shrink-0 text-indigo-500" /> <b>Bewertungs-Agent</b> bewertet still jede Antwort und schreibt den Bericht.</li>
+            <ul className="mt-4 space-y-2 text-sm text-ink-2">
+              <li className="flex gap-2"><Search size={16} className="mt-0.5 shrink-0 text-accent" /> <span><b>Recherche-Agent</b> durchsucht das Web nach Unternehmen, News und typischen Fragen.</span></li>
+              <li className="flex gap-2"><BookOpen size={16} className="mt-0.5 shrink-0 text-accent" /> <span><b>Planungs-Agent</b> erfindet die Interviewer und plant 7 Phasen.</span></li>
+              <li className="flex gap-2"><Users size={16} className="mt-0.5 shrink-0 text-accent" /> <span><b>Interviewer-Agent</b> führt das Gespräch live, eine Frage pro Runde, hakt nach.</span></li>
+              <li className="flex gap-2"><FileText size={16} className="mt-0.5 shrink-0 text-accent" /> <span><b>Bewertungs-Agent</b> bewertet still jede Antwort und schreibt den Bericht.</span></li>
             </ul>
           </Card>
           <Card title="Technik-Check">
             <div className="space-y-2 text-sm">
               <div className="flex items-center gap-2">
-                {recognitionSupported() ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-500" />}
+                {recognitionSupported() ? <CheckCircle2 size={16} className="text-ok-text" /> : <AlertTriangle size={16} className="text-amber-500" />}
                 Spracherkennung {recognitionSupported() ? "verfügbar" : "nicht verfügbar – bitte Google Chrome verwenden (Textfeld geht immer)"}
               </div>
               <div className="flex items-center gap-2">
-                {window.speechSynthesis ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-500" />}
+                {window.speechSynthesis ? <CheckCircle2 size={16} className="text-ok-text" /> : <AlertTriangle size={16} className="text-amber-500" />}
                 Sprachausgabe {window.speechSynthesis ? "verfügbar" : "nicht verfügbar"}
               </div>
-              <div className="flex items-center gap-2 text-slate-500">
+              <div className="flex items-center gap-2 text-muted">
                 <Mic size={16} /> Mikrofonzugriff wird beim Start abgefragt. Headset empfohlen.
               </div>
             </div>
@@ -190,7 +191,7 @@ function stepIndex(text = "") {
 function List({ items }) {
   if (!items?.length) return null;
   return (
-    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+    <ul className="list-disc space-y-1 pl-5 text-sm text-ink-2">
       {items.map((x, i) => (
         <li key={i}>{x}</li>
       ))}
@@ -220,7 +221,7 @@ export function InterviewPrep() {
     return () => clearTimeout(timer);
   }, [id]);
 
-  if (!iv) return <div className="p-8">{error ? <ErrorBox>{error}</ErrorBox> : <p className="text-sm text-slate-500">Lade …</p>}</div>;
+  if (!iv) return <div>{error ? <ErrorBox>{error}</ErrorBox> : <PageSkeleton />}</div>;
 
   const r = iv.research || {};
   const plan = iv.plan || {};
@@ -240,7 +241,7 @@ export function InterviewPrep() {
         ) : null}
       </PageHeader>
 
-      <div className="space-y-6 p-8">
+      <div className="space-y-6">
         <ErrorBox>{error || (iv.status === "error" && `Vorbereitung fehlgeschlagen: ${iv.error}`)}</ErrorBox>
 
         {iv.status === "preparing" && (
@@ -254,19 +255,19 @@ export function InterviewPrep() {
                       <div className="flex flex-col items-center gap-2">
                         <div
                           className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-                            i < cur ? "bg-emerald-500 text-white" : i === cur ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-400"
+                            i < cur ? "bg-ok text-white" : i === cur ? "bg-accent text-white" : "bg-chip text-muted"
                           }`}
                         >
                           {i < cur ? <CheckCircle2 size={18} /> : i === cur ? <Loader2 size={18} className="animate-spin" /> : i + 1}
                         </div>
-                        <span className={`text-xs ${i === cur ? "font-semibold text-slate-800" : "text-slate-500"}`}>{s}</span>
+                        <span className={`text-xs ${i === cur ? "font-semibold text-ink" : "text-muted"}`}>{s}</span>
                       </div>
                       {i < STEPS.length - 1 && <div className={`mx-2 mb-6 h-0.5 flex-1 ${i < cur ? "bg-emerald-400" : "bg-slate-200"}`} />}
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-6 text-center text-sm text-slate-600">{iv.prep_step}</p>
+              <p className="mt-6 text-center text-sm text-ink-2">{iv.prep_step}</p>
             </div>
           </Card>
         )}
@@ -274,27 +275,27 @@ export function InterviewPrep() {
         {plan.interviewers && (
           <div className="grid gap-6 xl:grid-cols-3">
             <div className="space-y-6 xl:col-span-2">
-              <Card title={<span className="flex items-center gap-2"><Search size={16} /> Research-Briefing</span>} action={<span className="text-xs text-slate-400">{r.search_hits ?? 0} Suchtreffer ausgewertet</span>}>
-                <div className="space-y-5 text-sm leading-relaxed text-slate-700">
+              <Card title={<span className="flex items-center gap-2"><Search size={16} /> Research-Briefing</span>} action={<span className="text-xs text-muted">{r.search_hits ?? 0} Suchtreffer ausgewertet</span>}>
+                <div className="space-y-5 text-sm leading-relaxed text-ink-2">
                   {[["Unternehmen", r.company_overview], ["Geschäftsmodell", r.business_model], ["Team & Rolle", r.team_and_role], ["Kultur", r.culture]].map(
                     ([t, v]) => v && (
                       <div key={t}>
-                        <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{t}</h3>
+                        <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{t}</h3>
                         <p>{v}</p>
                       </div>
                     )
                   )}
                   {r.recent_news?.length > 0 && (
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Aktuelle News</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Aktuelle News</h3>
                       <ul className="space-y-2">
                         {r.recent_news.map((n, i) => (
                           <li key={i}>
-                            <a href={n.url} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 hover:underline">
+                            <a href={n.url} target="_blank" rel="noreferrer" className="font-medium text-accent-hover hover:underline">
                               {n.title}
                             </a>{" "}
-                            <span className="text-slate-400">{n.date}</span>
-                            <div className="text-slate-600">{n.summary}</div>
+                            <span className="text-muted">{n.date}</span>
+                            <div className="text-ink-2">{n.summary}</div>
                           </li>
                         ))}
                       </ul>
@@ -302,29 +303,29 @@ export function InterviewPrep() {
                   )}
                   <div className="grid gap-5 md:grid-cols-2">
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Talking Points</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Talking Points</h3>
                       <List items={r.talking_points} />
                     </div>
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Fachthemen, die sitzen sollten</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Fachthemen, die sitzen sollten</h3>
                       <List items={r.case_or_technical_topics} />
                     </div>
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Gute eigene Fragen</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Gute eigene Fragen</h3>
                       <List items={r.smart_questions_to_ask} />
                     </div>
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Typische Fragen</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Typische Fragen</h3>
                       <List items={r.typical_questions} />
                     </div>
                   </div>
                   {r.sources?.length > 0 && (
                     <div>
-                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Quellen</h3>
+                      <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Quellen</h3>
                       <ul className="space-y-1">
                         {r.sources.map((s, i) => (
                           <li key={i}>
-                            <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-indigo-700 hover:underline">
+                            <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-hover hover:underline">
                               <ExternalLink size={12} /> {s.title || s.url}
                             </a>
                           </li>
@@ -346,9 +347,9 @@ export function InterviewPrep() {
                       </div>
                       <div className="text-sm">
                         <div className="font-semibold">{p.name}</div>
-                        <div className="text-slate-500">{p.role}</div>
-                        <div className="mt-1 text-slate-600">{p.background}</div>
-                        <div className="mt-1 text-xs text-slate-400 italic">{p.personality}</div>
+                        <div className="text-muted">{p.role}</div>
+                        <div className="mt-1 text-ink-2">{p.background}</div>
+                        <div className="mt-1 text-xs text-muted italic">{p.personality}</div>
                       </div>
                     </div>
                   ))}
@@ -357,7 +358,7 @@ export function InterviewPrep() {
               <Card
                 title="Interviewplan"
                 action={
-                  <button onClick={() => setShowQuestions(!showQuestions)} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800">
+                  <button onClick={() => setShowQuestions(!showQuestions)} className="flex items-center gap-1 text-xs text-muted hover:text-ink">
                     {showQuestions ? <EyeOff size={13} /> : <Eye size={13} />} {showQuestions ? "Fragen verbergen" : "Fragen zeigen (Spoiler)"}
                   </button>
                 }
@@ -366,14 +367,14 @@ export function InterviewPrep() {
                   {plan.phases?.map((p, i) => (
                     <li key={i} className="text-sm">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-medium text-slate-800">
+                        <span className="font-medium text-ink">
                           {i + 1}. {p.title}
                         </span>
-                        <span className="shrink-0 text-xs text-slate-400">{p.minutes} Min</span>
+                        <span className="shrink-0 text-xs text-muted">{p.minutes} Min</span>
                       </div>
-                      <div className="text-slate-500">{p.goal}</div>
+                      <div className="text-muted">{p.goal}</div>
                       {showQuestions && p.core_questions?.length > 0 && (
-                        <ul className="mt-1 list-disc pl-5 text-xs text-slate-600">
+                        <ul className="mt-1 list-disc pl-5 text-xs text-ink-2">
                           {p.core_questions.map((q, k) => (
                             <li key={k}>{q}</li>
                           ))}
