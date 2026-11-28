@@ -1,0 +1,26 @@
+# Secrets
+.env
+*.pem
+credentials.json
+token.json
+
+# Persönliche Daten
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+dist/
+build/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
