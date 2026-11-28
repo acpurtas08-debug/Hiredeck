@@ -14,7 +14,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from config import GEMINI_API_KEY, GEMINI_MODEL, GEMINI_RPM, LLM_CACHE_DIR
+from config import (
+    GEMINI_API_KEY,
+    GEMINI_FALLBACK_MODEL,
+    GEMINI_MODEL,
+    GEMINI_RPM,
+    GEMINI_TIMEOUT_S,
+    LLM_CACHE_DIR,
+)
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
@@ -36,8 +43,13 @@ def _get_client():
         raise LLMError("GEMINI_MODEL fehlt in .env")
     if _client is None:
         from google import genai
+        from google.genai import types
 
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        # Timeout in ms: hängende Anfragen brechen ab und laufen in den Retry
+        _client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_S * 1000),
+        )
     return _client
 
 
@@ -86,13 +98,16 @@ def generate(
         response_mime_type="application/json" if json_mode else None,
     )
 
+    # Abwechselnd Haupt- und Ausweichmodell: bei Überlastung sofort umschalten
+    models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
     delay = 2.0
     last_err: Exception | None = None
     for attempt in range(max_retries):
+        model = models[attempt % len(models)]
         _throttle()
         try:
             resp = client.models.generate_content(
-                model=GEMINI_MODEL, contents=prompt, config=config
+                model=model, contents=prompt, config=config
             )
             text = resp.text or ""
             result: Any = json.loads(text) if json_mode else text
@@ -106,9 +121,14 @@ def generate(
         except Exception as e:  # noqa: BLE001
             last_err = e
             msg = str(e)
-            retryable = any(c in msg for c in ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE"))
+            retryable = any(
+                c in msg
+                for c in ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timed out", "Timeout")
+            )
             if not retryable:
                 raise LLMError(msg) from e
+        if len(models) > 1 and attempt % len(models) == 0:
+            continue  # Ausweichmodell direkt ohne Wartezeit probieren
         time.sleep(delay)
         delay = min(delay * 2, 60)
     raise LLMError(f"Gemini nach {max_retries} Versuchen fehlgeschlagen: {last_err}")
@@ -118,5 +138,6 @@ def status() -> dict:
     return {
         "key_set": bool(GEMINI_API_KEY),
         "model": GEMINI_MODEL or None,
+        "fallback_model": GEMINI_FALLBACK_MODEL or None,
         "rpm": GEMINI_RPM,
     }
