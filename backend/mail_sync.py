@@ -6,6 +6,7 @@ das Token nach der Anmeldung in data/token.json. Beides ist nicht im Repo.
 import base64
 import json
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -26,7 +27,12 @@ CREDS_PATH = _p if _p.is_absolute() else ROOT_DIR / _p
 # Welche Kategorie welchen Status auslöst – nur vorwärts, nie zurück
 TARGET = {"Eingangsbestätigung": "Abgeschickt", "Interview-Einladung": "Interview", "Online-Test": "Interview",
           "Angebot": "Angebot", "Absage": "Absage"}
-_connect = {"state": "idle", "error": ""}
+_connect = {"state": "idle", "error": "", "url": ""}
+GMAIL_TERMS = " OR ".join([
+    "Bewerbung", "Bewerbungsunterlagen", "Vorstellungsgespräch", "Kennenlerngespräch", "Absage", "Zusage", "Praktikum",
+    "application", "applying", "applied", "interview", "assessment", "candidate", "candidacy", "\"online test\"",
+    "HireVue", "\"thank you for your interest\"", "\"unfortunately\"", "\"offer letter\"", "recruiting", "Kandidat",
+])
 _sync_lock = threading.Lock()
 
 
@@ -67,25 +73,38 @@ def status() -> dict:
         "last_sync": s.get("last_sync"),
         "connect_state": _connect["state"],
         "connect_error": _connect["error"],
+        "auth_url": _connect["url"] if _connect["state"] == "running" else "",
     }
+
+
+OAUTH_PORT = 8089  # fester Port für die Rückleitung von Google (Loopback, nur lokal)
 
 
 def _run_oauth() -> None:
     from google_auth_oauthlib.flow import InstalledAppFlow
 
+    class _Flow(InstalledAppFlow):
+        # Anmelde-URL abfangen, damit das Cockpit sie als Link anzeigen kann
+        def authorization_url(self, **kw):
+            url, state = super().authorization_url(**kw)
+            _connect["url"] = url
+            return url, state
+
     try:
-        flow = InstalledAppFlow.from_client_secrets_file(str(CREDS_PATH), SCOPES)
-        # öffnet den Standardbrowser; Google leitet nach der Zustimmung auf localhost zurück
-        creds = flow.run_local_server(port=0, open_browser=True, timeout_seconds=300,
-                                      success_message="Gmail verbunden. Du kannst dieses Fenster schliessen.")
+        flow = _Flow.from_client_secrets_file(str(CREDS_PATH), SCOPES)
+        # Kein automatisches Browserfenster (aus dem Hintergrundprozess unzuverlässig) – der Nutzer
+        # öffnet den Link selbst; Google leitet danach auf 127.0.0.1:8089 zurück.
+        creds = flow.run_local_server(host="127.0.0.1", bind_addr="127.0.0.1", port=OAUTH_PORT, open_browser=False,
+                                      timeout_seconds=900, authorization_prompt_message="",
+                                      success_message="Gmail verbunden. Du kannst dieses Fenster schliessen und zum Cockpit zurückkehren.")
         TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
         from googleapiclient.discovery import build
 
         profile = build("gmail", "v1", credentials=creds, cache_discovery=False).users().getProfile(userId="me").execute()
         _save_state(email=profile.get("emailAddress"))
-        _connect.update(state="done", error="")
+        _connect.update(state="done", error="", url="")
     except Exception as e:  # noqa: BLE001
-        _connect.update(state="error", error=str(e)[:300])
+        _connect.update(state="error", error=str(e)[:300], url="")
 
 
 def connect() -> dict:
@@ -93,8 +112,12 @@ def connect() -> dict:
         return {"ok": False, "error": f"OAuth-Datei fehlt: {CREDS_PATH}. Siehe README, Abschnitt Gmail."}
     if _connect["state"] == "running":
         return {"ok": True}
-    _connect.update(state="running", error="")
+    _connect.update(state="running", error="", url="")
     threading.Thread(target=_run_oauth, daemon=True).start()
+    for _ in range(30):  # kurz warten, bis die Anmelde-URL feststeht
+        if _connect["url"] or _connect["state"] != "running":
+            break
+        time.sleep(0.1)
     return {"ok": True}
 
 
@@ -182,7 +205,7 @@ def process(mails: list[dict], persist: bool = True) -> dict:
     return result
 
 
-def sync(days: int = 60, limit: int = 80) -> dict:
+def sync(days: int = 90, limit: int = 150) -> dict:
     from googleapiclient.discovery import build
 
     if not _sync_lock.acquire(blocking=False):
@@ -192,7 +215,9 @@ def sync(days: int = 60, limit: int = 80) -> dict:
         if not creds:
             return {"error": "Nicht mit Gmail verbunden."}
         svc = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        q = f"newer_than:{days}d -category:promotions -category:social -in:chats"
+        # Gezielt nach Bewerbungsbezug suchen – sonst füllen Newsletter/Benachrichtigungen das Limit
+        # -from:me: eigene (gesendete) Mails sind keine Antworten von Unternehmen
+        q = f"newer_than:{days}d -from:me -in:sent -category:promotions -category:social -in:chats ({GMAIL_TERMS})"
         ids = []
         req = svc.users().messages().list(userId="me", q=q, maxResults=min(limit, 100))
         while req is not None and len(ids) < limit:

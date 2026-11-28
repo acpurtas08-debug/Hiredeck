@@ -28,7 +28,7 @@ def disconnect():
 
 
 @router.post("/sync")
-def sync(days: int = 60):
+def sync(days: int = 90):
     res = mail_sync.sync(days=days)
     if res.get("error"):
         raise HTTPException(409, res["error"])

@@ -112,8 +112,13 @@ export default function GmailSync({ apps, onStatusChanged }) {
               {st.last_sync && ` · zuletzt ${new Date(st.last_sync).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" })}`}
             </span>
           ) : st.connect_state === "running" ? (
-            <span className="inline-flex items-center gap-1 text-indigo-600">
-              <Loader2 size={13} className="animate-spin" /> Google-Anmeldung im Browser abschliessen …
+            <span className="inline-flex items-center gap-2 text-indigo-600">
+              <Loader2 size={13} className="animate-spin" /> Warte auf Google-Anmeldung …
+              {st.auth_url && (
+                <a href={st.auth_url} target="_blank" rel="noreferrer" className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500">
+                  Google-Anmeldung öffnen
+                </a>
+              )}
             </span>
           ) : !st.credentials_file ? (
             <span className="text-amber-700">· OAuth-Datei fehlt (data/credentials.json) – Einrichtung siehe README</span>
