@@ -53,7 +53,8 @@ Im Testmodus läuft die Anmeldung nach 7 Tagen ab – dann einfach erneut verbin
 backend/    FastAPI, SQLite (data/app.db), Gemini-Client (llm.py)
   agents/   cv_parser, matcher, writer, research, planner, interviewer, evaluator, mail_classifier
   prompts/  System-Prompts aller Agenten als Markdown
-  sources/  Jobportale (LinkedIn/Indeed/Glassdoor via JobSpy, jobs.ch)
+  sources/  Jobportale: LinkedIn, Indeed, Glassdoor (JobSpy), StepStone, Arbeitsagentur,
+            eFinancialCareers, jobs.ch, jobup.ch, karriere.at
 frontend/   Vite + React + Tailwind
 extension/  Chrome-Erweiterung (Manifest V3)
 data/       persönliche Daten, Token, Datenbank – nicht im Repo

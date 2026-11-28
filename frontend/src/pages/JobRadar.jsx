@@ -7,12 +7,21 @@ import { api } from "../api.js";
 
 const CONTRACTS = ["", "Praktikum", "Werkstudent", "Vollzeit"];
 const SIZES = ["", "Startup", "Mittelstand", "Boutique", "Großunternehmen"];
-const PORTAL_LABEL = { linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor", jobs_ch: "jobs.ch" };
+const PORTAL_LABEL = {
+  linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor", jobs_ch: "jobs.ch", jobup: "jobup.ch", stepstone: "StepStone",
+  arbeitsagentur: "Arbeitsagentur", efinancialcareers: "eFinancialCareers", karriere_at: "karriere.at", gmail: "Gmail",
+};
 const PORTAL_CLS = {
   linkedin: "bg-sky-50 text-sky-700",
   indeed: "bg-violet-50 text-violet-700",
   glassdoor: "bg-teal-50 text-teal-700",
   jobs_ch: "bg-rose-50 text-rose-700",
+  jobup: "bg-pink-50 text-pink-700",
+  stepstone: "bg-blue-50 text-blue-700",
+  arbeitsagentur: "bg-red-50 text-red-700",
+  efinancialcareers: "bg-amber-50 text-amber-700",
+  karriere_at: "bg-emerald-50 text-emerald-700",
+  gmail: "bg-slate-100 text-slate-600",
 };
 
 const EMPTY = { name: "", keywords: "", field: "", location: "", contract_type: "Praktikum", company_size: "", portals: "" };
@@ -97,11 +106,14 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
                     }`}
                   >
                     {s.label}
+                    {s.region && <span className={`ml-1 font-normal ${on ? "text-indigo-200" : "text-slate-400"}`}>{s.region}</span>}
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">jobs.ch wird nur bei Schweizer Standorten abgefragt.</p>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Regionale Portale werden nur für passende Standorte abgefragt (z. B. Arbeitsagentur/StepStone für DE, jobs.ch für CH, karriere.at für AT).
+            </p>
           </Field>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
@@ -139,6 +151,22 @@ function RunPanel({ run }) {
       {running && run.to_score > 0 && (
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
           <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      {run.portals && Object.keys(run.portals).length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {Object.entries(run.portals).map(([id, p]) => (
+            <span
+              key={id}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${
+                p.state === "läuft" ? "bg-indigo-100 text-indigo-700" : p.state === "fehler" ? "bg-amber-100 text-amber-800" : p.found ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+              }`}
+              title={p.state === "fehler" ? "Portal hat geblockt oder Fehler geliefert" : p.found ? "" : "keine Treffer oder für diesen Standort nicht zuständig"}
+            >
+              {p.state === "läuft" && <RefreshCw size={10} className="animate-spin" />}
+              {p.label} {p.state !== "läuft" && <span className="opacity-70">{p.found}</span>}
+            </span>
+          ))}
         </div>
       )}
       {run.errors?.length > 0 && (

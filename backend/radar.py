@@ -4,6 +4,7 @@ Läuft pro Tracker in einem Hintergrund-Thread; Fortschritt liegt in RUNS und
 wird vom Frontend abgefragt.
 """
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from sqlmodel import Session, select
 
@@ -12,7 +13,7 @@ import profile_store
 from agents import matcher
 from db import Job, Tracker, engine, utcnow
 from sources import DEFAULT_SOURCES, SOURCES
-from sources.common import dedup_key
+from sources.common import dedup_key, fuzzy_key, is_similar
 
 RESULTS_PER_SEARCH = 40
 RUNS: dict[int, dict] = {}
@@ -39,6 +40,7 @@ def start(tracker_id: int, rescore: bool = False) -> dict:
             "to_score": 0,
             "scored": 0,
             "errors": [],
+            "portals": {},
             "started_at": utcnow().isoformat(),
         }
     threading.Thread(target=_run, args=(tracker_id, rescore), daemon=True).start()
@@ -70,31 +72,59 @@ def _run(tracker_id: int, rescore: bool) -> None:
     st["finished_at"] = utcnow().isoformat()
 
 
+def _search_portal(portal: str, keywords: list[str], locations: list[str], contract: str, st: dict) -> list[dict]:
+    """Läuft in eigenem Thread: alle Suchbegriffe × Standorte für EIN Portal (nacheinander, schonend)."""
+    src = SOURCES[portal]
+    info = st["portals"][portal]
+    results = []
+    for loc in locations:
+        for kw in keywords:
+            try:
+                res = src["search"](kw, loc, contract, RESULTS_PER_SEARCH)
+            except Exception as e:  # noqa: BLE001  Portal blockt -> überspringen, andere laufen weiter
+                info["errors"] += 1
+                st["errors"].append(f"{src['label']} ({kw}, {loc}): {str(e)[:120]}")
+                continue
+            results += res
+            info["found"] += len(res)
+    info["state"] = "fehler" if info["errors"] and not info["found"] else "fertig"
+    return results
+
+
 def _search(s: Session, t: Tracker, st: dict) -> None:
     keywords = split(t.keywords) or [t.name]
     locations = split(t.location) or ["Zürich"]
     portals = [p for p in (split(t.portals) or DEFAULT_SOURCES) if p in SOURCES]
-    seen = set(s.exec(select(Job.dedup_key).where(Job.tracker_id == t.id)).all())
+    # Schlüssel neu berechnen (nicht die gespeicherten), damit Verbesserungen am Abgleich auch für Altbestand gelten
+    existing = s.exec(select(Job.company, Job.title, Job.location).where(Job.tracker_id == t.id)).all()
+    seen = {dedup_key(c, ti, l) for c, ti, l in existing}
+    # unscharfer Abgleich über Portale hinweg (gleiche Firma + Stadt, Titel zu >=75 % gleich)
+    fuzzy: dict[tuple, list] = {}
+    for c, ti, l in existing:
+        fk = fuzzy_key(c, ti, l)
+        fuzzy.setdefault((fk[0], fk[2]), []).append(fk)
+    st["portals"] = {p: {"label": SOURCES[p]["label"], "state": "läuft", "found": 0, "errors": 0} for p in portals}
+    st["step"] = f"Durchsuche {len(portals)} Portale parallel …"
 
-    for portal in portals:
-        src = SOURCES[portal]
-        for loc in locations:
-            for kw in keywords:
-                st["step"] = f"{src['label']}: „{kw}“ in {loc}"
-                try:
-                    results = src["search"](kw, loc, t.contract_type, RESULTS_PER_SEARCH)
-                except Exception as e:  # noqa: BLE001  Portal blockt -> überspringen
-                    st["errors"].append(f"{src['label']} ({kw}, {loc}): {str(e)[:120]}")
-                    continue
-                st["found"] += len(results)
-                for r in results:
-                    key = dedup_key(r["company"], r["title"], r["location"])
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    s.add(Job(tracker_id=t.id, dedup_key=key, **r))
-                    st["new"] += 1
-                s.commit()
+    # Portale parallel abfragen; geschrieben wird nur im Haupt-Thread (SQLite)
+    with ThreadPoolExecutor(max_workers=len(portals) or 1) as pool:
+        futures = {pool.submit(_search_portal, p, keywords, locations, t.contract_type, st): p for p in portals}
+        for fut in as_completed(futures):
+            results = fut.result()
+            st["found"] += len(results)
+            for r in results:
+                key = dedup_key(r["company"], r["title"], r["location"])
+                fk = fuzzy_key(r["company"], r["title"], r["location"])
+                bucket = fuzzy.setdefault((fk[0], fk[2]), [])
+                if key in seen or any(is_similar(fk, other) for other in bucket):
+                    continue  # gleiche Stelle von anderem Portal / früherem Lauf
+                seen.add(key)
+                bucket.append(fk)
+                s.add(Job(tracker_id=t.id, dedup_key=key, **r))
+                st["new"] += 1
+            s.commit()
+            running = [v["label"] for v in st["portals"].values() if v["state"] == "läuft"]
+            st["step"] = f"Warte auf {', '.join(running)} …" if running else "Suche abgeschlossen"
 
 
 def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:

@@ -3,7 +3,7 @@ import json
 
 import llm
 
-BATCH_SIZE = 8
+BATCH_SIZE = 12
 
 
 def profile_brief(profile: dict, goals: dict) -> str:

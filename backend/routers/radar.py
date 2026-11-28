@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api", tags=["Stellen-Radar"])
 
 @router.get("/sources")
 def list_sources():
-    return [{"id": k, "label": v["label"], "default": k in DEFAULT_SOURCES} for k, v in SOURCES.items()]
+    return [{"id": k, "label": v["label"], "region": v.get("region", ""), "default": k in DEFAULT_SOURCES} for k, v in SOURCES.items()]
 
 
 class TrackerIn(BaseModel):
