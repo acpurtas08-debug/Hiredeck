@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Command Center – Hybrid</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F8FAFC}
+a{color:#4F46E5}a:hover{color:#3730A3}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:1000px;background:#F8FAFC;font-family:Inter,system-ui,sans-serif;color:#0F1222">
+
+<nav aria-label="Hauptnavigation" style="flex:1 1 232px;max-width:232px;min-width:200px;background:#0F172A;border-right:0;padding:22px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;align-items:center;gap:10px;padding:0 8px">
+<div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6366F1,#22D3EE);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px">B</div>
+<div><div style="font-weight:700;font-size:14px;color:#F8FAFC">Bewerbungscockpit</div><div style="font-size:11px;color:#94A3B8">KI-Jobsuche</div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:2px;font-size:14px">
+<a href="#" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;background:rgba(99,102,241,.22);color:#E0E7FF;font-weight:600;text-decoration:none"><span style="width:7px;height:7px;border-radius:4px;background:#22D3EE"></span>Command Center</a>
+<a href="#" style="padding:9px 10px 9px 27px;border-radius:9px;color:#CBD5E1;text-decoration:none">Profil</a>
+<a href="#" style="padding:9px 10px 9px 27px;border-radius:9px;color:#CBD5E1;text-decoration:none">Stellen-Radar</a>
+<a href="#" style="padding:9px 10px 9px 27px;border-radius:9px;color:#CBD5E1;text-decoration:none">Bewerbungen</a>
+<a href="#" style="padding:9px 10px 9px 27px;border-radius:9px;color:#CBD5E1;text-decoration:none">Interview-Vorbereitung</a>
+<a href="#" style="padding:9px 10px 9px 27px;border-radius:9px;color:#CBD5E1;text-decoration:none">Interview-Simulator</a>
+</div>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:7px;font-size:12px;color:#94A3B8;padding:12px 10px;border-top:1px solid #1E293B">
+<div style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:4px;background:#16A34A"></span>Backend verbunden</div>
+<div style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:4px;background:#16A34A"></span>Gemini aktiv</div>
+<div style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:4px;background:#16A34A"></span>Gmail · Sync vor 4 Min.</div>
+</div>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;padding:28px 36px 40px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between">
+<div>
+<div style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5B6275">Samstag, 28. November</div>
+<h1 style="margin:6px 0 4px;font-size:30px;font-weight:700;letter-spacing:-.02em">Guten Abend, Celal</h1>
+<div style="font-size:14px;color:#5B6275">12 neue Top-Treffer · 1 Interview-Einladung erkannt · 3 Bewerbungen warten auf deine Freigabe</div>
+</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button style="height:40px;padding:0 14px;border-radius:10px;border:1px solid #E5E7EE;background:#fff;color:#5B6275;font:inherit;font-size:13px">Suchen …  <span style="font-family:'JetBrains Mono',monospace;margin-left:18px;color:#3B4152">Ctrl K</span></button>
+<button style="height:40px;padding:0 18px;border-radius:10px;border:0;background:#4F46E5;color:#fff;font:inherit;font-weight:600;font-size:14px">Jetzt scannen</button>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="5">
+<div style="background:#fff;border:1px solid #E5E7EE;border-radius:14px;padding:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+<div style="font-size:12px;color:#5B6275;font-weight:500">{{k.label}}</div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px">
+<div style="font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:600;letter-spacing:-.03em">{{k.value}}</div>
+<svg width="70" height="26" viewBox="0 0 70 26" aria-hidden="true"><polyline points="{{k.spark}}" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
+</div>
+<div style="font-size:12px;color:#15803D;margin-top:6px;font-weight:500">{{k.delta}}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
+<section style="flex:3 1 520px;min-width:0;background:#fff;border:1px solid #E5E7EE;border-radius:16px;padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+<h2 style="margin:0;font-size:16px;font-weight:700">Top-Chancen</h2>
+<a href="#" style="font-size:13px;font-weight:600;text-decoration:none">Alle 69 Stellen →</a>
+</div>
+<sc-for list="{{jobs}}" as="j" hint-placeholder-count="4">
+<div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid #EEF0F4">
+<div style="width:42px;height:42px;border-radius:11px;background:{{j.logoBg}};color:{{j.logoFg}};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none">{{j.initials}}</div>
+<div style="flex:1;min-width:0">
+<div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{j.title}}</div>
+<div style="font-size:13px;color:#5B6275;margin-top:2px">{{j.company}} · {{j.city}} · <span style="font-family:'JetBrains Mono',monospace;font-size:12px">{{j.date}}</span></div>
+</div>
+<span style="font-size:11px;font-weight:600;padding:4px 8px;border-radius:6px;background:#F1F3F8;color:#3B4152">{{j.portal}}</span>
+<div style="position:relative;width:46px;height:46px;flex:none">
+<svg width="46" height="46" viewBox="0 0 46 46" role="img" aria-label="Match-Score {{j.score}}"><circle cx="23" cy="23" r="18" fill="none" stroke="#E8F5EC" stroke-width="5"></circle><circle cx="23" cy="23" r="18" fill="none" stroke="#16A34A" stroke-width="5" stroke-linecap="round" stroke-dasharray="{{j.dash}}" transform="rotate(-90 23 23)"></circle></svg>
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:#15803D">{{j.score}}</div>
+</div>
+<button style="height:34px;padding:0 14px;border-radius:9px;border:1px solid #C7CBF9;background:#EEF0FF;color:#3730A3;font:inherit;font-weight:600;font-size:13px">Bewerben</button>
+</div>
+</sc-for>
+</section>
+
+<section style="flex:2 1 340px;min-width:0;background:#fff;border:1px solid #E5E7EE;border-radius:16px;padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+<h2 style="margin:0;font-size:16px;font-weight:700">Agenten-Aktivität</h2>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#15803D;font-weight:600"><span style="width:7px;height:7px;border-radius:4px;background:#16A34A"></span>Live</span>
+</div>
+<sc-for list="{{feed}}" as="f" hint-placeholder-count="6">
+<div style="display:flex;gap:12px;padding:10px 0;border-top:1px solid #EEF0F4">
+<div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#5B6275;width:40px;flex:none;padding-top:2px">{{f.time}}</div>
+<div style="min-width:0">
+<span style="font-size:11px;font-weight:700;padding:3px 7px;border-radius:5px;background:{{f.bg}};color:{{f.fg}}">{{f.agent}}</span>
+<div style="font-size:13px;color:#2A3042;margin-top:5px;line-height:1.4">{{f.text}}</div>
+</div>
+</div>
+</sc-for>
+</section>
+</div>
+
+<section style="background:#fff;border:1px solid #E5E7EE;border-radius:16px;padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+<h2 style="margin:0 0 14px;font-size:16px;font-weight:700">Pipeline</h2>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px">
+<sc-for list="{{stages}}" as="s" hint-placeholder-count="6">
+<div style="border-radius:12px;padding:12px 14px;background:{{s.bg}}">
+<div style="font-size:12px;color:#3B4152;font-weight:500">{{s.label}}</div>
+<div style="font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:600;margin-top:4px;color:{{s.fg}}">{{s.n}}</div>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = 113.1;
+    const job = (initials, title, company, city, date, portal, score, logoBg, logoFg) =>
+      ({ initials, title, company, city, date, portal, score, logoBg, logoFg, dash: (score / 100 * c).toFixed(1) + ' ' + c });
+    return {
+      kpis: [
+        { label: 'Stellen im Radar', value: '69', delta: '+12 heute', spark: '2,22 12,20 22,21 32,15 42,16 52,9 68,4' },
+        { label: 'Top-Treffer (≥ 80)', value: '18', delta: '+5 diese Woche', spark: '2,20 12,21 22,17 32,18 42,12 52,10 68,6' },
+        { label: 'Bewerbungen aktiv', value: '3', delta: '3 freigegeben', spark: '2,23 12,23 22,20 32,20 42,14 52,14 68,10' },
+        { label: 'Interview-Simulationen', value: '2', delta: 'Letzte Note 5,0', spark: '2,22 12,22 22,22 32,16 42,16 52,10 68,10' },
+        { label: 'Gmail-Updates', value: '6', delta: '1 Einladung erkannt', spark: '2,18 12,14 22,19 32,12 42,15 52,8 68,11' }
+      ],
+      jobs: [
+        job('AL', 'H2 2027 Corporate Finance / M&A Intern (German-speaking)', 'Alantra', 'Zürich', '08.11.', 'LinkedIn', 95, '#FDECEC', '#B42318'),
+        job('TW', 'Praktikum Corporate Development & Value Creation', 'TW1 Hauswart Gruppe', 'Zürich', '04.11.', 'LinkedIn', 95, '#E8F1FF', '#1D4ED8'),
+        job('BX', 'M&A Praktikum', 'BaXian AG', 'Küsnacht', '15.09.', 'jobs.ch', 95, '#EEF0FF', '#4338CA'),
+        job('LC', 'Praktikum M&A / Corporate Finance (6 Monate)', 'Limmat Corporate Finance', 'Zürich', '02.11.', 'jobs.ch', 91, '#EAF7EE', '#15803D')
+      ],
+      feed: [
+        { time: '19:42', agent: 'Gmail-Sync', bg: '#FEF3E2', fg: '#B45309', text: 'Interview-Einladung von Alantra erkannt → Status auf „Interview“ gesetzt' },
+        { time: '19:31', agent: 'Matcher', bg: '#EEF0FF', fg: '#3730A3', text: '12 neue Stellen bewertet, 5 davon mit Score ≥ 80' },
+        { time: '19:12', agent: 'Faktencheck', bg: '#FDECEC', fg: '#B42318', text: 'Anschreiben Limmat: 1 Aussage ohne Beleg im Lebenslauf markiert' },
+        { time: '18:55', agent: 'Schreiber', bg: '#E8F1FF', fg: '#1D4ED8', text: 'Anschreiben + Lebenslauf für BaXian AG erstellt' },
+        { time: '18:20', agent: 'Bewerter', bg: '#EAF7EE', fg: '#15803D', text: 'Interview-Bericht Alantra fertig: Note 5,0' }
+      ],
+      stages: [
+        { label: 'Entdeckt', n: '69', bg: '#F5F6FA', fg: '#0F1222' },
+        { label: 'In Vorbereitung', n: '4', bg: '#F5F6FA', fg: '#0F1222' },
+        { label: 'Freigegeben', n: '3', bg: '#EEF0FF', fg: '#3730A3' },
+        { label: 'Abgeschickt', n: '2', bg: '#F5F6FA', fg: '#0F1222' },
+        { label: 'Interview', n: '1', bg: '#FEF3E2', fg: '#B45309' },
+        { label: 'Angebot', n: '0', bg: '#F5F6FA', fg: '#0F1222' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
