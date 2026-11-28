@@ -5,7 +5,9 @@ import Profile from "./pages/Profile.jsx";
 import JobRadar from "./pages/JobRadar.jsx";
 import Applications from "./pages/Applications.jsx";
 import ApplicationDetail from "./pages/ApplicationDetail.jsx";
-import Interview from "./pages/Interview.jsx";
+import Interview, { InterviewPrep } from "./pages/Interview.jsx";
+import InterviewRoom from "./pages/InterviewRoom.jsx";
+import InterviewReport from "./pages/InterviewReport.jsx";
 
 const NAV = [
   { to: "/profil", label: "Profil", icon: UserRound },
@@ -81,6 +83,9 @@ export default function App() {
           <Route path="/bewerbungen" element={<Applications />} />
           <Route path="/bewerbungen/:id" element={<ApplicationDetail />} />
           <Route path="/interview" element={<Interview />} />
+          <Route path="/interview/:id" element={<InterviewPrep />} />
+          <Route path="/interview/:id/raum" element={<InterviewRoom />} />
+          <Route path="/interview/:id/bericht" element={<InterviewReport />} />
         </Routes>
       </main>
     </div>

@@ -64,6 +64,27 @@ class Application(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class InterviewSession(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    job_id: Optional[int] = Field(default=None, foreign_key="job.id")
+    language: str = "de"
+    demo: bool = True
+    panel: bool = False
+    # preparing -> ready -> running -> finished (oder error)
+    status: str = "preparing"
+    prep_step: str = ""
+    error: str = ""
+    research_json: str = "{}"
+    plan_json: str = "{}"
+    transcript_json: str = "[]"
+    evals_json: str = "[]"
+    report_json: str = "{}"
+    current_phase: int = 0
+    phase_started_s: float = 0  # Gesamtzeit (s), zu der die aktuelle Phase begann
+    created_at: datetime = Field(default_factory=utcnow)
+    finished_at: Optional[datetime] = None
+
+
 STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"]
 
 

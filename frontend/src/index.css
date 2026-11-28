@@ -7,3 +7,14 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* leichte Kopfbewegung des Avatars */
+@keyframes avatar-idle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-1.5px) rotate(0.6deg); }
+  70% { transform: translateY(1px) rotate(-0.5deg); }
+}
+.avatar-idle {
+  transform-origin: 100px 150px;
+  animation: avatar-idle 6s ease-in-out infinite;
+}

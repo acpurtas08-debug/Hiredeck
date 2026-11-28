@@ -17,6 +17,7 @@ from typing import Any
 from config import (
     GEMINI_API_KEY,
     GEMINI_FALLBACK_MODEL,
+    GEMINI_FAST_RPM,
     GEMINI_MODEL,
     GEMINI_RPM,
     GEMINI_TIMEOUT_S,
@@ -31,7 +32,7 @@ class LLMError(RuntimeError):
 
 
 _lock = threading.Lock()
-_last_call = 0.0
+_last_call: dict[str, float] = {}  # pro Modell eigenes Limit
 _client = None
 
 
@@ -53,14 +54,18 @@ def _get_client():
     return _client
 
 
-def _throttle() -> None:
-    global _last_call
-    min_interval = 60.0 / max(GEMINI_RPM, 1)
-    with _lock:
-        wait = _last_call + min_interval - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        _last_call = time.monotonic()
+def _throttle(model: str) -> None:
+    """Hält pro Modell den Mindestabstand zwischen Requests ein (Free-Tier-Limits gelten je Modell)."""
+    rpm = GEMINI_FAST_RPM if model == GEMINI_FALLBACK_MODEL else GEMINI_RPM
+    min_interval = 60.0 / max(rpm, 1)
+    while True:
+        with _lock:
+            now = time.monotonic()
+            wait = _last_call.get(model, 0.0) + min_interval - now
+            if wait <= 0:
+                _last_call[model] = now
+                return
+        time.sleep(min(wait, 0.5))
 
 
 def load_prompt(name: str) -> str:
@@ -110,7 +115,7 @@ def generate(
     last_err: Exception | None = None
     for attempt in range(max_retries):
         model = models[attempt % len(models)]
-        _throttle()
+        _throttle(model)
         try:
             resp = client.models.generate_content(
                 model=model, contents=prompt, config=config

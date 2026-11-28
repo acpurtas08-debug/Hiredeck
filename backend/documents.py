@@ -306,3 +306,65 @@ def render_all(out_dir: Path, personal: dict, letter: dict, cv: dict, company: s
     cv_pdf(out_dir / files["cv_pdf"], personal, cv, cv_lang)
     cv_docx(out_dir / files["cv_docx"], personal, cv, cv_lang)
     return files
+
+
+# ---------------------------------------------------------------- Interview-Bericht
+def report_pdf(path: Path, company: str, title: str, rep: dict, evals: list) -> None:
+    pdf = _PDF(compact=True)
+    pdf.txt(18, "B")
+    pdf.set_text_color(*ACCENT)
+    pdf.cell(0, 9, "Interview-Bericht", new_x="LMARGIN", new_y="NEXT")
+    pdf.txt(10)
+    pdf.set_text_color(*GREY)
+    pdf.multi_cell(0, 5, f"{company} – {title}  ·  {date.today().strftime('%d.%m.%Y')}", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(0, 0, 0)
+    pdf.ln(3)
+    pdf.txt(13, "B")
+    nr = {"ja": "Nächste Runde: ja", "knapp": "Nächste Runde: knapp", "nein": "Nächste Runde: eher nein"}.get(rep.get("next_round"), "")
+    pdf.cell(0, 7, f"Gesamtnote {rep.get('overall_grade', '–')} / 6    {nr}", new_x="LMARGIN", new_y="NEXT")
+    crit = rep.get("criteria") or {}
+    if crit:
+        pdf.txt(9.5)
+        names = {"structure": "Struktur", "content": "Inhalt", "technical": "Fachlich", "persuasiveness": "Überzeugungskraft"}
+        pdf.cell(0, 5, "   ".join(f"{names.get(k, k)}: {v}/10" for k, v in crit.items()), new_x="LMARGIN", new_y="NEXT")
+    if rep.get("summary"):
+        pdf.ln(1)
+        pdf.txt(10)
+        pdf.multi_cell(0, 5, rep["summary"], new_x="LMARGIN", new_y="NEXT")
+
+    if rep.get("phase_grades"):
+        pdf.section("Noten pro Phase")
+        for p in rep["phase_grades"]:
+            if p.get("grade") is None:
+                continue
+            pdf.two_cols(p.get("phase", ""), f"{p.get('grade')} / 6", size=10)
+            pdf.txt(9.5)
+            pdf.multi_cell(0, 4.6, p.get("comment", ""), new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(0.8)
+    for key, label in [("strengths", "Stärken"), ("weaknesses", "Schwächen")]:
+        if rep.get(key):
+            pdf.section(label)
+            pdf.bullets(rep[key])
+    if rep.get("technical_errors"):
+        pdf.section("Fachliche Fehler")
+        for e in rep["technical_errors"]:
+            pdf.txt(9.5, "B")
+            pdf.multi_cell(0, 4.6, e.get("question", ""), new_x="LMARGIN", new_y="NEXT")
+            pdf.bullets([f"Fehler: {e.get('issue', '')}", f"Richtig: {e.get('correct', '')}"])
+            pdf.ln(0.8)
+    if rep.get("better_answers"):
+        pdf.section("Bessere Formulierungen")
+        for b in rep["better_answers"]:
+            pdf.txt(9.5, "B")
+            pdf.multi_cell(0, 4.6, b.get("question", ""), new_x="LMARGIN", new_y="NEXT")
+            pdf.txt(9.5, "I")
+            pdf.set_text_color(*GREY)
+            pdf.multi_cell(0, 4.6, f"Deine Antwort: {b.get('original', '')}", new_x="LMARGIN", new_y="NEXT")
+            pdf.set_text_color(0, 0, 0)
+            pdf.txt(9.5)
+            pdf.multi_cell(0, 4.6, f"Besser: {b.get('better', '')}", new_x="LMARGIN", new_y="NEXT")
+            pdf.ln(1.2)
+    if rep.get("homework"):
+        pdf.section("Top-3-Hausaufgaben")
+        pdf.bullets(rep["homework"])
+    pdf.output(str(path))
