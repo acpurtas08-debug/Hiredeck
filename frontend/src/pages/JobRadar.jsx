@@ -1,9 +1,9 @@
 import AgentRun from "../components/agent/AgentRun.jsx";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  AlertTriangle, Check, CheckCircle2, ExternalLink, LayoutGrid, Loader2, Map as MapIcon, Pencil, Plus, Radar, RefreshCw, Rows3, Search, Send, Trash2, X,
+  AlertTriangle, Check, CheckCircle2, ExternalLink, GraduationCap, LayoutGrid, Loader2, Map as MapIcon, Pencil, Plus, Radar, RefreshCw, Rows3, Search, Send, Trash2, X,
 } from "lucide-react";
 import PageHeader, { EmptyState } from "../components/PageHeader.jsx";
 import { Button, ErrorBox, Field, Input, Select } from "../components/ui.jsx";
@@ -239,6 +239,7 @@ function JobCard({ j, fresh, onApply, onOpenApp }) {
               <ExternalLink size={14} /> Anzeige
             </a>
           )}
+          <Link to={`/vorbereitung?job=${j.id}`} title="Interview vorbereiten"><Button variant="ghost" icon={GraduationCap} className="h-8 text-[13px]">Vorbereiten</Button></Link>
           {j.application ? (
             <Button variant="secondary" className="h-8 text-[13px]" onClick={onOpenApp}>{j.application.status}</Button>
           ) : (
@@ -270,6 +271,7 @@ function TableRow({ j, fresh, open, onToggle, onApply, onOpenApp }) {
                 <ExternalLink size={16} />
               </a>
             )}
+            <Link to={`/vorbereitung?job=${j.id}`} title="Interview vorbereiten"><Button variant="ghost" icon={GraduationCap} className="h-8 text-[13px]" /></Link>
             {j.application ? (
               <Button variant="secondary" className="h-8 text-[13px]" onClick={onOpenApp}>{j.application.status}</Button>
             ) : (

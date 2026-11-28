@@ -1,10 +1,11 @@
+import { Link } from "react-router-dom";
 import AgentRun from "./agent/AgentRun.jsx";
 import { newRunId } from "../lib/runs.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "motion/react";
 import {
-  AlertTriangle, CheckCircle2, Download, ExternalLink, Eye, FileText, MousePointerClick, Pencil, RefreshCw, Save,
+  AlertTriangle, CheckCircle2, Download, ExternalLink, GraduationCap, Eye, FileText, MousePointerClick, Pencil, RefreshCw, Save,
   Puzzle, ShieldCheck, Sparkles, Trash2, X,
 } from "lucide-react";
 import { Button, Card, ErrorBox, Input, Select, TextArea } from "./ui.jsx";
@@ -153,6 +154,7 @@ function AutofillCard({ app, health, id }) {
           </ol>
           <div className="mt-3 flex flex-wrap gap-2">
             {job.url && <a href={job.url} target="_blank" rel="noreferrer"><Button variant="soft" icon={ExternalLink} className="h-8 text-[13px]">Stellenanzeige öffnen</Button></a>}
+            {job.id && <Link to={`/vorbereitung?job=${job.id}`}><Button variant="soft" icon={GraduationCap} className="h-8 text-[13px]">Interview vorbereiten</Button></Link>}
             <a href="http://localhost:8000/demo/bewerbungsformular" target="_blank" rel="noreferrer"><Button variant="secondary" className="h-8 text-[13px]">Demo-Formular</Button></a>
           </div>
           <div className="mt-3 rounded-[10px] bg-page px-3 py-2.5 text-[13px]">

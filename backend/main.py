@@ -8,6 +8,7 @@ import settings_store
 from config import FRONTEND_PORT
 from db import init_db, utcnow
 from routers import applications, autofill, dashboard, interviews, mail, profile, radar
+from routers import prep as prep_router
 from routers import runs as runs_router
 
 app = FastAPI(title="Bewerbungscockpit API")
@@ -19,6 +20,7 @@ app.include_router(autofill.router)
 app.include_router(mail.router)
 app.include_router(dashboard.router)
 app.include_router(runs_router.router)
+app.include_router(prep_router.router)
 
 app.add_middleware(
     CORSMiddleware,

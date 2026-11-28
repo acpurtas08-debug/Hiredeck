@@ -20,6 +20,10 @@ Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe
 
 Im Interview-Raum (Zahnrad oben rechts): Sprechtempo, Sprechpause bis „Antwort fertig“ (Standard 800 ms), Unterbrechen durch Sprechen (nur mit Headset) und Debug-Anzeige der Latenz. Begrüssung und Firmenvorstellung werden schon bei der Vorbereitung erzeugt; danach streamt Gemini satzweise, und der Interviewer reagiert sofort mit einer kurzen Bestätigung.
 
+## Interview-Vorbereitung
+
+Sidebar → „Interview-Vorbereitung“ (oder „Vorbereiten“ im Stellen-Radar bzw. „Interview vorbereiten“ in der Bewerbung): Recherche-, Briefing-, Faktencheck-, Fragen- und Story-Agent arbeiten live sichtbar. Jede Firmenaussage trägt eine Quelle (Link + Datum); was nicht belegt ist, wird entfernt bzw. als „Nicht gefunden – im Interview nachfragen“ markiert. Fortschritt steigt mit abgehakten Fragen, Lernkarten, Geschichten und Checkliste. Export als PDF.
+
 ## Vor der Demo
 
 - Funktionstest aller Bereiche (Go/No-Go, ca. 30 s): `.venv\Scripts\python.exe scripts\demo_check.py --llm`

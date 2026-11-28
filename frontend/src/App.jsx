@@ -37,6 +37,7 @@ export default function App() {
               {/* ein Route-Eintrag: Kanban bleibt stehen, Detail öffnet als Panel von rechts */}
               <Route path="/bewerbungen/:id?" element={<Applications />} />
               <Route path="/vorbereitung" element={<InterviewPreparation />} />
+              <Route path="/vorbereitung/:id" element={<InterviewPreparation />} />
               <Route path="/interview" element={<Interview />} />
               <Route path="/interview/:id" element={<InterviewPrep />} />
               <Route path="/interview/:id/bericht" element={<InterviewReport />} />

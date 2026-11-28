@@ -90,6 +90,21 @@ class InterviewSession(SQLModel, table=True):
     finished_at: Optional[datetime] = None
 
 
+class InterviewPrepDoc(SQLModel, table=True):
+    """Interview-Vorbereitung pro Stelle (Briefing, Fragen, Story-Bank, Lernkarten …)."""
+    __tablename__ = "interview_prep"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    job_id: int = Field(foreign_key="job.id", index=True)
+    status: str = "preparing"  # preparing -> ready | error
+    run_id: str = ""
+    error: str = ""
+    data_json: str = "{}"
+    progress_json: str = "{}"  # abgehakte Fragen/Karten/Checkliste
+    interview_date: str = ""  # JJJJ-MM-TT (manuell oder aus Gmail)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 class Mail(SQLModel, table=True):
     """Klassifizierte Mails – nur lokal gespeichert."""
     id: Optional[int] = Field(default=None, primary_key=True)
