@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 import documents
 import events
+import settings_store
 import llm
 import profile_store
 from agents import writer
@@ -21,15 +22,20 @@ APP_DIR = DATA_DIR / "applications"
 
 
 def _out(a: Application, j: Job | None, full: bool = False) -> dict:
-    d = a.model_dump(exclude={"cover_letter", "cv_json", "changes_json", "fact_check_json", "files_json"})
+    d = a.model_dump(exclude={"cover_letter", "cv_json", "changes_json", "fact_check_json", "files_json", "autofill_json"})
     d["has_documents"] = bool(a.cover_letter)
     d["files"] = json.loads(a.files_json or "{}")
+    d["autofill"] = json.loads(a.autofill_json or "[]")
     if full:
         d["cover_letter"] = json.loads(a.cover_letter) if a.cover_letter else None
         d["cv"] = json.loads(a.cv_json or "{}") or None
         d["changes"] = json.loads(a.changes_json or "[]")
         d["fact_check"] = json.loads(a.fact_check_json or "{}")
-    d["job"] = j.model_dump(exclude=None if full else {"description"}) if j else None
+    d["job"] = j.model_dump(exclude=(set() if full else {"description"}) | {"match_parts_json", "keywords_json"}) if j else None
+    if j:
+        from routers.dashboard import _domain
+
+        d["job"]["domain"] = _domain(j.company)
     return d
 
 
@@ -149,6 +155,8 @@ def update_application(app_id: int, body: ApplicationUpdate):
         if body.status is not None:
             if body.status not in STATUSES:
                 raise HTTPException(400, f"Unbekannter Status: {body.status}")
+            if body.status != a.status:
+                events.log("Pipeline", f"{j.company if j else 'Bewerbung'}: Status {a.status} → {body.status}", f"/bewerbungen/{app_id}")
             a.status = body.status
         a.updated_at = utcnow()
         s.add(a)
@@ -181,7 +189,7 @@ def approve(app_id: int):
             raise HTTPException(400, "Noch keine Unterlagen generiert.")
         files = documents.render_all(
             APP_DIR / str(app_id),
-            profile.get("personal", {}),
+            settings_store.mask_personal(profile.get("personal", {})),
             json.loads(a.cover_letter),
             json.loads(a.cv_json or "{}"),
             j.company if j else "",
@@ -222,10 +230,11 @@ def autofill(app_id: int, request: Request):
             raise HTTPException(409, "Bewerbung ist noch nicht freigegeben.")
         letter = json.loads(a.cover_letter)
         files = json.loads(a.files_json or "{}")
-    p = profile.get("personal", {})
+    p = settings_store.mask_personal(profile.get("personal", {}))
     base = str(request.base_url).rstrip("/")
     return {
         "application_id": app_id,
+        "demo_mode": settings_store.demo_mode(),
         "job": {"title": j.title, "company": j.company, "url": j.url} if j else None,
         "fields": {
             "first_name": p.get("first_name", ""),
@@ -244,6 +253,34 @@ def autofill(app_id: int, request: Request):
         ),
         "files": {k: {"name": v, "url": f"{base}/api/applications/{app_id}/files/{k}"} for k, v in files.items()},
     }
+
+
+class AutofillReport(BaseModel):
+    filled: int = 0
+    ai: int = 0
+    files: int = 0
+    url: str = ""
+    title: str = ""
+
+
+@router.post("/{app_id}/autofill-report")
+def autofill_report(app_id: int, body: AutofillReport):
+    """Rückmeldung der Chrome-Erweiterung nach dem Ausfüllen (sichtbar in Feed + Verlauf)."""
+    from urllib.parse import urlparse
+
+    host = urlparse(body.url).netloc.replace("www.", "") or "Bewerbungsseite"
+    with Session(engine, expire_on_commit=False) as s:
+        a, j = _load(s, app_id)
+        hist = json.loads(a.autofill_json or "[]")
+        hist.append({"at": utcnow().isoformat(), "filled": body.filled, "ai": body.ai, "files": body.files,
+                     "host": host, "title": body.title[:120]})
+        a.autofill_json = json.dumps(hist[-20:], ensure_ascii=False)
+        s.add(a)
+        s.commit()
+    ai = f", {body.ai} per KI zugeordnet" if body.ai else ""
+    events.log("Autofill", f"{j.company if j else 'Bewerbung'}: {body.filled} Felder{ai} + {body.files} PDF(s) auf {host} eingetragen – Absenden durch dich",
+               f"/bewerbungen/{app_id}")
+    return {"ok": True}
 
 
 @router.delete("/{app_id}")

@@ -33,6 +33,10 @@ Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe
 
 Hinweis: Die Erweiterung braucht nur Zugriff auf den aktiven Tab (nach Klick) und auf `localhost:8000`. Das Backend muss laufen.
 
+Sichtbar im Cockpit: Nach jedem Ausfüllen meldet die Erweiterung zurück, was sie eingetragen hat – im Agenten-Feed („Autofill“), im Verlauf der Bewerbung, auf der Kanban-Karte („ausgefüllt“) und in der Sidebar („Erweiterung · vor X Min.“). Nach einem Update der Erweiterung in `chrome://extensions` einmal auf „Neu laden“ klicken.
+
+**Demo-Modus** (Profil → Schalter): ersetzt Telefon, Adresse und E-Mail in der App, in neu erzeugten PDFs und beim Ausfüllen durch Platzhalter – für Präsentation und Video. Für echte Bewerbungen ausschalten.
+
 ## Gmail einrichten (einmalig, kostenlos)
 
 Die App liest Mails nur (Scope `gmail.readonly`), klassifiziert sie lokal mit Gemini und aktualisiert den Status im Kanban (Eingangsbestätigung → Abgeschickt, Einladung/Online-Test → Interview, Absage, Angebot). Mail-Inhalte bleiben in `data/app.db`.

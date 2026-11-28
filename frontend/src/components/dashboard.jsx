@@ -86,6 +86,8 @@ export const AGENT_TONES = {
   Interviewer: ["#EEF0FF", "#4338CA"],
   Bewerter: ["#EAF7EE", "#15803D"],
   "CV-Parser": ["#F1F3F8", "#3B4152"],
+  Autofill: ["#E6F7FA", "#0E7490"],
+  Pipeline: ["#F1F3F8", "#3B4152"],
 };
 
 export function AgentChip({ agent }) {

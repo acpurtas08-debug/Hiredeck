@@ -107,8 +107,15 @@ async function fill() {
       }
     }
     const total = filled + ai;
-    const msg = `${total} Feld(er) ausgefüllt${ai ? ` (davon ${ai} per KI zugeordnet)` : ""}, ${files} Datei(en) hochgeladen.\nBitte alles prüfen – Absenden klickst du selbst.`;
+    const demo = pkg.demo_mode ? "\n⚠ Demo-Modus aktiv: Telefon, Adresse und E-Mail sind Platzhalter – für echte Bewerbungen im Profil ausschalten!" : "";
+    const msg = `${total} Feld(er) ausgefüllt${ai ? ` (davon ${ai} per KI zugeordnet)` : ""}, ${files} Datei(en) hochgeladen.\nBitte alles prüfen – Absenden klickst du selbst.${demo}`;
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: (t) => window.__bcToast?.(t), args: [msg] });
+    // Rückmeldung ans Cockpit: erscheint im Agenten-Feed und im Verlauf der Bewerbung
+    fetch(`${API}/api/applications/${id}/autofill-report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filled: total, ai, files, url: tab.url || "", title: tab.title || "" }),
+    }).catch(() => {});
     setResult(total || files ? msg : "Keine passenden Felder gefunden. Ist das Formular schon sichtbar?", Boolean(total || files));
   } catch (e) {
     setResult(`Fehler: ${e.message}`, false);

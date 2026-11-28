@@ -6,7 +6,6 @@ import CommandCenter from "./pages/CommandCenter.jsx";
 import Profile from "./pages/Profile.jsx";
 import JobRadar from "./pages/JobRadar.jsx";
 import Applications from "./pages/Applications.jsx";
-import ApplicationDetail from "./pages/ApplicationDetail.jsx";
 import InterviewPreparation from "./pages/InterviewPreparation.jsx";
 import Interview, { InterviewPrep } from "./pages/Interview.jsx";
 import InterviewRoom from "./pages/InterviewRoom.jsx";
@@ -30,13 +29,13 @@ export default function App() {
       <main className="min-w-0 flex-1">
         <div className="mx-auto w-full max-w-[1400px] px-9 pt-7 pb-12">
           {/* sanfter Seitenübergang: Fade + 8px Slide, 200 ms */}
-          <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+          <motion.div key={"/" + location.pathname.split("/")[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
             <Routes location={location}>
               <Route path="/" element={<CommandCenter />} />
               <Route path="/profil" element={<Profile />} />
               <Route path="/stellen" element={<JobRadar />} />
-              <Route path="/bewerbungen" element={<Applications />} />
-              <Route path="/bewerbungen/:id" element={<ApplicationDetail />} />
+              {/* ein Route-Eintrag: Kanban bleibt stehen, Detail öffnet als Panel von rechts */}
+              <Route path="/bewerbungen/:id?" element={<Applications />} />
               <Route path="/vorbereitung" element={<InterviewPreparation />} />
               <Route path="/interview" element={<Interview />} />
               <Route path="/interview/:id" element={<InterviewPrep />} />

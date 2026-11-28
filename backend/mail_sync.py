@@ -14,6 +14,7 @@ from sqlmodel import Session, select
 
 import events
 import llm
+import settings_store
 from agents import mail_classifier
 from config import DATA_DIR, ROOT_DIR, GMAIL_CREDENTIALS_PATH
 from db import STATUSES, Application, Job, Mail, engine, utcnow
@@ -70,7 +71,7 @@ def status() -> dict:
     return {
         "credentials_file": CREDS_PATH.exists(),
         "connected": connected,
-        "email": s.get("email"),
+        "email": settings_store.DEMO_PERSONAL["email"] if settings_store.demo_mode() and s.get("email") else s.get("email"),
         "last_sync": s.get("last_sync"),
         "connect_state": _connect["state"],
         "connect_error": _connect["error"],

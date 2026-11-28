@@ -56,10 +56,39 @@ def score_batch(jobs: list[dict], brief: str, tracker_context: str) -> dict[int,
     out: dict[int, dict] = {}
     for r in (result or {}).get("results", []):
         try:
+            parts = {}
+            for k in PARTS:
+                try:
+                    parts[k] = max(0, min(100, int((r.get("parts") or {}).get(k))))
+                except (TypeError, ValueError):
+                    pass
             out[int(r["id"])] = {
                 "score": max(0, min(100, int(r["score"]))),
                 "reason": str(r.get("reason", "")).strip(),
+                "parts": parts,
             }
         except (KeyError, ValueError, TypeError):
             continue
     return out
+
+
+PARTS = ["skills", "branche", "standort", "timing", "senioritaet"]
+
+
+def extract_keywords(job: dict) -> list[str]:
+    """Schlüsselwörter der Anzeige (Fähigkeiten, Tools, Aufgaben) – für die Markierung in Anschreiben/CV."""
+    text = f"{job.get('title', '')}\n{(job.get('description') or '')[:5000]}"
+    res = llm.generate(
+        "Extrahiere 12–20 Schlüsselwörter aus dieser Stellenanzeige: Fähigkeiten, Tools, Fachbegriffe, Aufgaben "
+        "(z. B. \"Due Diligence\", \"Financial Modelling\", \"Excel\", \"Teaser\"). Kurz (1–3 Wörter), in der Sprache "
+        "der Anzeige, so geschrieben wie im Text. Keine Firmennamen, keine Orte, keine Floskeln wie \"teamfähig\".\n\n"
+        f"ANZEIGE:\n{text}\n\nAntworte als JSON: {{\"keywords\": [\"...\"]}}",
+        json_mode=True, temperature=0.0, fast=True, max_retries=3,
+    )
+    seen, out = set(), []
+    for k in res.get("keywords") or []:
+        k = str(k).strip()
+        if 2 <= len(k) <= 40 and k.lower() not in seen:
+            seen.add(k.lower())
+            out.append(k)
+    return out[:20]

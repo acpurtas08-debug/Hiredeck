@@ -118,10 +118,13 @@ def dashboard():
 
 
 @router.get("/events")
-def list_events(after_id: int = 0, limit: int = 20):
+def list_events(after_id: int = 0, limit: int = 20, link: str = ""):
     with Session(engine) as s:
         _backfill(s)
-        q = select(AgentEvent).where(AgentEvent.id > after_id).order_by(AgentEvent.id.desc()).limit(limit)
+        q = select(AgentEvent).where(AgentEvent.id > after_id)
+        if link:  # z. B. Verlauf einer Bewerbung: /bewerbungen/3
+            q = q.where(AgentEvent.link == link)
+        q = q.order_by(AgentEvent.id.desc()).limit(limit)
         rows = s.exec(q).all()
     return [{"id": e.id, "agent": e.agent, "text": e.text, "link": e.link, "created_at": _utc(e.created_at).isoformat()} for e in rows]
 

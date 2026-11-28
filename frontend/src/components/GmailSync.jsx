@@ -121,17 +121,26 @@ export default function GmailSync({ apps, onStatusChanged }) {
 
   if (!st) return null;
 
+  const invites = mails.filter((m) => ["Interview-Einladung", "Online-Test"].includes(m.category)).length;
+  const Stat = ({ label, children }) => (
+    <div className="border-l border-line-soft pl-4">
+      <div className="label-caps text-[11px]">{label}</div>
+      <div className="mt-0.5 text-sm font-semibold text-ink">{children}</div>
+    </div>
+  );
+
   return (
     <div className="rounded-[16px] border border-line bg-card shadow-[var(--shadow-card)]">
-      <div className="flex flex-wrap items-center gap-3 px-5 py-3">
-        <Mail size={18} className="text-muted" />
+      <div className="flex flex-wrap items-center gap-4 px-5 py-3.5">
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] ${st.connected ? "bg-ok-bg text-ok-text" : "bg-chip text-muted"}`}>
+          <Mail size={18} />
+        </div>
         <div className="min-w-0 flex-1 text-sm">
-          <span className="font-semibold text-ink-2">Gmail-Sync</span>{" "}
+          <div className="font-bold text-ink">Gmail-Sync</div>
           {st.connected ? (
-            <span className="text-muted">
-              · verbunden{st.email ? ` mit ${st.email}` : ""} · nur Lesezugriff
-              {st.last_sync && ` · zuletzt ${new Date(st.last_sync).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" })}`}
-            </span>
+            <div className="truncate text-[13px] text-muted">
+              <span className="mr-1 inline-block h-[7px] w-[7px] rounded-full bg-ok align-middle" /> verbunden{st.email ? ` mit ${st.email}` : ""} · nur Lesezugriff
+            </div>
           ) : st.connect_state === "running" ? (
             <span className="inline-flex items-center gap-2 text-accent">
               <Loader2 size={13} className="animate-spin" /> Warte auf Google-Anmeldung …
@@ -147,12 +156,19 @@ export default function GmailSync({ apps, onStatusChanged }) {
             <span className="text-muted">· nicht verbunden</span>
           )}
         </div>
+        {st.connected && (
+          <div className="flex gap-4">
+            <Stat label="Letzter Sync"><span className="num">{st.last_sync ? new Date(st.last_sync).toLocaleString("de-CH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–"}</span></Stat>
+            <Stat label="Erkannte Mails"><span className="num">{mails.length}</span></Stat>
+            <Stat label="Einladungen"><span className="num">{invites}</span></Stat>
+          </div>
+        )}
         {st.connected ? (
           <>
-            <Button variant="ghost" icon={open ? ChevronUp : ChevronDown} className="px-2 py-1 text-xs" onClick={() => setOpen(!open)}>
-              {mails.length} Mails
+            <Button variant="ghost" icon={open ? ChevronUp : ChevronDown} className="h-8 text-xs" onClick={() => setOpen(!open)}>
+              Mails
             </Button>
-            <Button variant="ghost" icon={Unplug} className="px-2 py-1 text-xs" onClick={disconnect} title="Trennen" />
+            <Button variant="ghost" icon={Unplug} onClick={disconnect} title="Gmail trennen" />
             {unassigned > 0 && (
               <Button variant="secondary" icon={Inbox} loading={busy === "import"} onClick={importMails} title="Bewerbungen, die du vor dem Cockpit verschickt hast">
                 {unassigned} ins Kanban übernehmen

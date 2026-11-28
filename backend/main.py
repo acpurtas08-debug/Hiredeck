@@ -1,10 +1,12 @@
 """Bewerbungscockpit – FastAPI-Backend."""
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 import llm
+import settings_store
 from config import FRONTEND_PORT
-from db import init_db
+from db import init_db, utcnow
 from routers import applications, autofill, dashboard, interviews, mail, profile, radar
 
 app = FastAPI(title="Bewerbungscockpit API")
@@ -26,6 +28,14 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def track_extension(request: Request, call_next):
+    # Anfragen der Chrome-Erweiterung erkennen -> "Erweiterung verbunden" in der Sidebar
+    if request.headers.get("origin", "").startswith("chrome-extension://"):
+        settings_store.update(extension_last_seen=utcnow().isoformat())
+    return await call_next(request)
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
@@ -33,7 +43,23 @@ def on_startup() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "llm": llm.status()}
+    s = settings_store.load()
+    return {"ok": True, "llm": llm.status(), "extension_last_seen": s.get("extension_last_seen"), "demo_mode": bool(s.get("demo_mode"))}
+
+
+class SettingsIn(BaseModel):
+    demo_mode: bool
+
+
+@app.get("/api/settings")
+def get_settings():
+    return {"demo_mode": settings_store.demo_mode(), "demo_personal": settings_store.DEMO_PERSONAL}
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsIn):
+    settings_store.update(demo_mode=body.demo_mode)
+    return get_settings()
 
 
 @app.post("/api/llm/test")

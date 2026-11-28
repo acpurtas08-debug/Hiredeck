@@ -33,7 +33,11 @@ function useStatus() {
     };
     load();
     const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    window.addEventListener("settings-changed", load);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("settings-changed", load);
+    };
   }, []);
   return s;
 }
@@ -42,6 +46,8 @@ export default function Sidebar() {
   const { health, mail } = useStatus();
   const backendOk = health === null ? null : Boolean(health?.ok);
   const llmOk = health === null ? null : Boolean(health?.llm?.key_set && health?.llm?.model);
+  // Erweiterung gilt als verbunden, wenn sie sich in den letzten 7 Tagen gemeldet hat
+  const extSeen = health?.extension_last_seen && Date.now() - new Date(health.extension_last_seen).getTime() < 7 * 86400000 ? health.extension_last_seen : null;
   const gmailText = !mail
     ? "Gmail …"
     : mail.connected
@@ -83,10 +89,19 @@ export default function Sidebar() {
         ))}
       </div>
 
-      <div className="mt-auto flex flex-col gap-[7px] border-t border-nav-line px-2.5 pt-3 text-xs text-nav-muted">
+      {health?.demo_mode && (
+        <NavLink to="/profil" className="mx-1 mt-auto rounded-[9px] border border-[#6366F1]/40 bg-nav-active px-3 py-2 text-xs font-semibold text-nav-active-text">
+          Demo-Modus aktiv
+          <span className="block font-normal text-nav-text">Kontaktdaten sind Platzhalter</span>
+        </NavLink>
+      )}
+      <div className={cn("flex flex-col gap-[7px] border-t border-nav-line px-2.5 pt-3 text-xs text-nav-muted", !health?.demo_mode && "mt-auto")}>
         <Status ok={backendOk}>{backendOk === false ? "Backend offline" : "Backend verbunden"}</Status>
         <Status ok={llmOk}>{llmOk ? `Gemini aktiv` : llmOk === false ? "Gemini nicht konfiguriert" : "Gemini …"}</Status>
         <Status ok={mail ? Boolean(mail.connected) : null}>{gmailText}</Status>
+        <Status ok={health === null ? null : Boolean(extSeen)}>
+          {extSeen ? `Erweiterung · ${relativeMinutes(extSeen)}` : "Erweiterung nicht erkannt"}
+        </Status>
         <div className="mt-1 text-[11px] text-nav-muted/80">
           <kbd className="num rounded border border-nav-line px-1">Ctrl K</kbd> Befehle
         </div>

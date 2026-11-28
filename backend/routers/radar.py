@@ -1,9 +1,16 @@
+import json
+from datetime import timezone
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+import geo
+import llm
 import radar
+from agents import matcher
 from db import Application, Job, Tracker, engine
+from routers.dashboard import _domain
 from sources import DEFAULT_SOURCES, SOURCES
 
 router = APIRouter(prefix="/api", tags=["Stellen-Radar"])
@@ -102,13 +109,24 @@ def tracker_jobs(tracker_id: int):
         jobs = s.exec(select(Job).where(Job.tracker_id == tracker_id)).all()
         out = []
         for j in jobs:
-            d = j.model_dump(exclude={"description"})
+            d = j.model_dump(exclude={"description", "match_parts_json", "keywords_json"})
             d["has_description"] = bool(j.description)
+            d["parts"] = json.loads(j.match_parts_json or "{}")
+            d["created_at"] = _iso(j.created_at)
+            d["domain"] = _domain(j.company)
+            pos = geo.lookup(j.location)
+            d["lat"], d["lng"] = pos if pos else (None, None)
             a = apps.get(j.id)
             d["application"] = {"id": a.id, "status": a.status} if a else None
             out.append(d)
     out.sort(key=lambda d: (d["match_score"] is None, -(d["match_score"] or 0)))
     return out
+
+
+def _iso(dt):
+    if not dt:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
 
 
 @router.get("/jobs/{job_id}")
@@ -118,4 +136,23 @@ def get_job(job_id: int):
         if not j:
             raise HTTPException(404, "Stelle nicht gefunden")
         return j.model_dump()
+
+
+@router.get("/jobs/{job_id}/keywords")
+def job_keywords(job_id: int):
+    """Schlüsselwörter der Anzeige (einmal per KI extrahiert, dann gespeichert)."""
+    with Session(engine) as s:
+        j = s.get(Job, job_id)
+        if not j:
+            raise HTTPException(404, "Stelle nicht gefunden")
+        if j.keywords_json:
+            return {"keywords": json.loads(j.keywords_json)}
+        try:
+            kws = matcher.extract_keywords(j.model_dump())
+        except llm.LLMError:
+            return {"keywords": []}
+        j.keywords_json = json.dumps(kws, ensure_ascii=False)
+        s.add(j)
+        s.commit()
+        return {"keywords": kws}
 

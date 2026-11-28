@@ -9,16 +9,17 @@ import { Button, Card, ErrorBox, Field, Select } from "../components/ui.jsx";
 import { api } from "../api.js";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { recognitionSupported } from "../lib/speech.js";
+import { Sparkline } from "@/components/dashboard";
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex rounded-lg bg-chip p-1 text-sm font-medium">
+    <div className="flex rounded-[10px] border border-line bg-page p-0.5 text-sm">
       {options.map(([v, label]) => (
         <button
           key={String(v)}
           type="button"
           onClick={() => onChange(v)}
-          className={`flex-1 rounded-md px-2 py-1.5 text-[13px] whitespace-nowrap transition ${value === v ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+          className={`h-9 flex-1 rounded-[8px] px-2 text-[13px] whitespace-nowrap transition ${value === v ? "bg-white font-semibold text-accent-hover shadow-[var(--shadow-card)] ring-1 ring-accent-line" : "font-medium text-muted hover:text-ink"}`}
         >
           {label}
         </button>
@@ -29,8 +30,8 @@ function Segmented({ options, value, onChange }) {
 
 function GradeBadge({ grade }) {
   if (grade == null) return null;
-  const cls = grade >= 5 ? "bg-emerald-100 text-ok-text" : grade >= 4 ? "bg-amber-100 text-warn" : "bg-rose-100 text-err";
-  return <span className={`rounded-md px-2 py-0.5 text-sm font-semibold ${cls}`}>{grade.toFixed(1)}</span>;
+  const cls = grade >= 5 ? "bg-ok-bg text-ok-text" : grade >= 4 ? "bg-warn-bg text-warn" : "bg-err-bg text-err";
+  return <span className={`num rounded-md px-2 py-0.5 text-sm font-semibold ${cls}`}>{grade.toFixed(1).replace(".", ",")}</span>;
 }
 
 // ------------------------------------------------------------------ Setup + Liste
@@ -51,6 +52,8 @@ export default function Interview() {
   }, []);
 
   const groups = [...new Set(options.map((o) => o.group))];
+  // Noten chronologisch für den kleinen Verlauf
+  const graded = list.filter((iv) => iv.grade != null).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 
   const create = async () => {
     setBusy(true);
@@ -73,7 +76,7 @@ export default function Interview() {
   return (
     <>
       <PageHeader title="Interview-Simulator" subtitle="Vier Agenten: Recherche → Planung → Interviewer (live, per Sprache) → Bewertung mit Bericht." />
-      <div className="grid gap-6 p-8 xl:grid-cols-5">
+      <div className="grid gap-6 xl:grid-cols-5">
         <div className="space-y-6 xl:col-span-3">
           <Card title="Neues Interview">
             <div className="space-y-5">
@@ -111,7 +114,18 @@ export default function Interview() {
             </div>
           </Card>
 
-          <Card title="Bisherige Interviews">
+          <Card
+            title="Bisherige Interviews"
+            action={
+              graded.length > 0 && (
+                <div className="flex items-center gap-3" title="Notenverlauf (Schweizer Skala 1–6)">
+                  <span className="text-xs text-muted">Notenverlauf</span>
+                  <Sparkline data={graded.map((iv) => iv.grade)} width={84} height={26} />
+                  <span className="text-xs text-muted">Ø <span className="num font-semibold text-ink">{(graded.reduce((a, iv) => a + iv.grade, 0) / graded.length).toFixed(1).replace(".", ",")}</span></span>
+                </div>
+              )
+            }
+          >
             {list.length === 0 ? (
               <p className="text-sm text-muted">Noch keine Interviews.</p>
             ) : (
@@ -121,7 +135,7 @@ export default function Interview() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-ink">{iv.company}</div>
                       <div className="truncate text-muted">
-                        {new Date(iv.created_at).toLocaleDateString("de-CH")} · {iv.language.toUpperCase()} · {iv.demo ? "Demo" : "Voll"} · {iv.panel ? "Panel" : "Einzel"}
+                        <span className="num text-xs">{new Date(iv.created_at).toLocaleDateString("de-CH")}</span> · {iv.language.toUpperCase()} · {iv.demo ? "Demo" : "Voll"} · {iv.panel ? "Panel" : "Einzel"}
                       </div>
                     </div>
                     <GradeBadge grade={iv.grade} />
@@ -134,7 +148,7 @@ export default function Interview() {
                         {iv.status === "preparing" ? "Vorbereitung" : iv.status === "ready" || iv.status === "running" ? "Öffnen" : iv.status}
                       </Link>
                     )}
-                    <button onClick={() => remove(iv.id)} className="text-slate-300 hover:text-rose-500">
+                    <button onClick={() => remove(iv.id)} className="rounded-md p-1 text-muted hover:bg-err-bg hover:text-err" aria-label="Interview löschen">
                       <Trash2 size={15} />
                     </button>
                   </div>

@@ -45,6 +45,8 @@ class Job(SQLModel, table=True):
     dedup_key: str = Field(index=True)
     match_score: Optional[int] = None
     match_reason: str = ""
+    match_parts_json: str = "{}"  # Teil-Scores: skills, branche, standort, timing, senioritaet
+    keywords_json: str = ""  # Schlüsselwörter der Anzeige (für Markierung in Anschreiben/CV)
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -59,6 +61,7 @@ class Application(SQLModel, table=True):
     changes_json: str = "[]"  # was der Agent angepasst hat
     fact_check_json: str = "{}"
     files_json: str = "{}"  # erzeugte Dateien nach Freigabe
+    autofill_json: str = "[]"  # Rückmeldungen der Chrome-Erweiterung (wann, wo, wie viele Felder)
     approved: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)

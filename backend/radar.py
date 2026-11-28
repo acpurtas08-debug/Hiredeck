@@ -3,6 +3,7 @@
 Läuft pro Tracker in einem Hintergrund-Thread; Fortschritt liegt in RUNS und
 wird vom Frontend abgefragt.
 """
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -162,6 +163,7 @@ def _score(s: Session, t: Tracker, st: dict, rescore: bool) -> None:
             if j.id in scores:
                 j.match_score = scores[j.id]["score"]
                 j.match_reason = scores[j.id]["reason"]
+                j.match_parts_json = json.dumps(scores[j.id].get("parts") or {})
                 st["top"] = st.get("top", 0) + int(j.match_score >= 80)
                 s.add(j)
         s.commit()

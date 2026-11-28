@@ -1,38 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, ExternalLink, Pencil, Plus, Radar, RefreshCw, Search, Send, Trash2, X } from "lucide-react";
-import PageHeader from "../components/PageHeader.jsx";
-import { Button, Card, ErrorBox, Field, Input, ScoreBadge, Select } from "../components/ui.jsx";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  AlertTriangle, Check, CheckCircle2, ExternalLink, LayoutGrid, Loader2, Map as MapIcon, Pencil, Plus, Radar, RefreshCw, Rows3, Search, Send, Trash2, X,
+} from "lucide-react";
+import PageHeader, { EmptyState } from "../components/PageHeader.jsx";
+import { Button, ErrorBox, Field, Input, Select } from "../components/ui.jsx";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { PageSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { CompanyLogo, ScoreRing, scoreTone } from "@/components/dashboard";
+import { cn, formatDate } from "@/lib/utils";
 import { api } from "../api.js";
-import { PageSkeleton } from "@/components/ui/skeleton";
+
+const RadarMap = lazy(() => import("../components/RadarMap.jsx"));
 
 const CONTRACTS = ["", "Praktikum", "Werkstudent", "Vollzeit"];
 const SIZES = ["", "Startup", "Mittelstand", "Boutique", "Großunternehmen"];
-const PORTAL_LABEL = {
+export const PORTAL_LABEL = {
   linkedin: "LinkedIn", indeed: "Indeed", glassdoor: "Glassdoor", jobs_ch: "jobs.ch", jobup: "jobup.ch", stepstone: "StepStone",
-  arbeitsagentur: "Arbeitsagentur", efinancialcareers: "eFinancialCareers", karriere_at: "karriere.at", gmail: "Gmail",
+  arbeitsagentur: "Arbeitsagentur", efinancialcareers: "eFinancialCareers", karriere_at: "karriere.at", gmail: "Gmail", demo: "Demo",
 };
-const PORTAL_CLS = {
-  linkedin: "bg-sky-50 text-sky-700",
-  indeed: "bg-violet-50 text-violet-700",
-  glassdoor: "bg-teal-50 text-teal-700",
-  jobs_ch: "bg-err-bg text-err",
-  jobup: "bg-pink-50 text-pink-700",
-  stepstone: "bg-blue-50 text-blue-700",
-  arbeitsagentur: "bg-red-50 text-red-700",
-  efinancialcareers: "bg-warn-bg text-warn",
-  karriere_at: "bg-ok-bg text-ok-text",
-  gmail: "bg-chip text-ink-2",
-};
-
+const PARTS = [
+  ["skills", "Skills"], ["branche", "Branche"], ["standort", "Standort"], ["timing", "Timing"], ["senioritaet", "Seniorität"],
+];
+const BAR = { ok: "bg-ok", warn: "bg-[#D97706]", err: "bg-err" };
 const EMPTY = { name: "", keywords: "", field: "", location: "", contract_type: "Praktikum", company_size: "", portals: "" };
+const DAY = 86400000;
 
+// ------------------------------------------------------------------ Tracker-Dialog
 function TrackerModal({ initial, sources, onClose, onSaved }) {
-  const [t, setT] = useState(() => ({
-    ...EMPTY,
-    portals: sources.filter((s) => s.default).map((s) => s.id).join(","),
-    ...initial,
-  }));
+  const [t, setT] = useState(() => ({ ...EMPTY, portals: sources.filter((s) => s.default).map((s) => s.id).join(","), ...initial }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const portals = t.portals.split(",").filter(Boolean);
@@ -42,8 +40,7 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
     if (!t.name.trim()) return setError("Bitte einen Namen eingeben.");
     setBusy(true);
     try {
-      const res = initial?.id ? await api.put(`/api/trackers/${initial.id}`, t) : await api.post("/api/trackers", t);
-      onSaved(res);
+      onSaved(initial?.id ? await api.put(`/api/trackers/${initial.id}`, t) : await api.post("/api/trackers", t));
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -51,11 +48,16 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1222]/30 p-4 backdrop-blur-[2px]" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        className="w-full max-w-lg rounded-[16px] border border-line bg-card shadow-[0_24px_48px_-12px_rgba(16,24,40,0.25)]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-line-soft px-6 py-4">
-          <h2 className="font-semibold">{initial?.id ? "Tracker bearbeiten" : "Neuer Tracker"}</h2>
-          <button onClick={onClose} className="text-muted hover:text-ink-2">
+          <h2 className="text-base font-bold">{initial?.id ? "Tracker bearbeiten" : "Neuer Tracker"}</h2>
+          <button onClick={onClose} className="text-muted hover:text-ink" aria-label="Schliessen">
             <X size={18} />
           </button>
         </div>
@@ -76,20 +78,12 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
             </Field>
             <Field label="Vertragsart">
               <Select value={t.contract_type} onChange={set("contract_type")}>
-                {CONTRACTS.map((c) => (
-                  <option key={c} value={c}>
-                    {c || "Egal"}
-                  </option>
-                ))}
+                {CONTRACTS.map((c) => <option key={c} value={c}>{c || "Egal"}</option>)}
               </Select>
             </Field>
             <Field label="Unternehmensgröße">
               <Select value={t.company_size} onChange={set("company_size")}>
-                {SIZES.map((c) => (
-                  <option key={c} value={c}>
-                    {c || "Egal"}
-                  </option>
-                ))}
+                {SIZES.map((c) => <option key={c} value={c}>{c || "Egal"}</option>)}
               </Select>
             </Field>
           </div>
@@ -102,96 +96,210 @@ function TrackerModal({ initial, sources, onClose, onSaved }) {
                     key={s.id}
                     type="button"
                     onClick={() => setT({ ...t, portals: (on ? portals.filter((p) => p !== s.id) : [...portals, s.id]).join(",") })}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                      on ? "border-accent bg-accent text-white" : "border-line text-ink-2"
-                    }`}
+                    className={cn("rounded-full border px-3 py-1 text-xs font-semibold", on ? "border-accent bg-accent text-white" : "border-line text-ink-2")}
                   >
                     {s.label}
-                    {s.region && <span className={`ml-1 font-normal ${on ? "text-indigo-200" : "text-muted"}`}>{s.region}</span>}
+                    {s.region && <span className={cn("ml-1 font-normal", on ? "text-white/80" : "text-muted")}>{s.region}</span>}
                   </button>
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-muted">
-              Regionale Portale werden nur für passende Standorte abgefragt (z. B. Arbeitsagentur/StepStone für DE, jobs.ch für CH, karriere.at für AT).
-            </p>
+            <p className="mt-1.5 text-xs text-muted">Regionale Portale werden nur für passende Standorte abgefragt (z. B. Arbeitsagentur/StepStone für DE, jobs.ch für CH, karriere.at für AT).</p>
           </Field>
         </div>
         <div className="flex justify-end gap-2 border-t border-line-soft px-6 py-4">
-          <Button variant="secondary" onClick={onClose}>
-            Abbrechen
-          </Button>
-          <Button loading={busy} onClick={save}>
-            Speichern
-          </Button>
+          <Button variant="secondary" onClick={onClose}>Abbrechen</Button>
+          <Button loading={busy} onClick={save}>Speichern</Button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
 
+// ------------------------------------------------------------------ Fortschritt pro Portal
 function RunPanel({ run }) {
   if (!run || run.state === "idle") return null;
-  const pct = run.to_score ? Math.round((run.scored / run.to_score) * 100) : 0;
   const running = run.state === "running";
+  const pct = run.to_score ? Math.round((run.scored / run.to_score) * 100) : 0;
   return (
-    <div className={`rounded-xl border px-5 py-4 text-sm ${running ? "border-accent-line bg-accent-soft" : "border-line bg-white"}`}>
+    <Card className={cn("px-5 py-4 text-sm", running && "border-accent-line bg-accent-soft")}>
       <div className="flex items-center gap-3">
-        {running ? (
-          <RefreshCw size={16} className="animate-spin text-accent" />
-        ) : run.state === "error" ? (
-          <AlertTriangle size={16} className="text-rose-500" />
-        ) : (
-          <CheckCircle2 size={16} className="text-ok-text" />
-        )}
-        <span className="font-medium text-ink-2">{run.step}</span>
+        {running ? <RefreshCw size={16} className="animate-spin text-accent" /> : run.state === "error" ? <AlertTriangle size={16} className="text-err" /> : <CheckCircle2 size={16} className="text-ok-text" />}
+        <span className="font-semibold text-ink">{run.step}</span>
         <span className="ml-auto text-muted">
-          {run.found} gefunden · {run.new} neu · {run.scored}/{run.to_score} bewertet
+          <span className="num">{run.found}</span> gefunden · <span className="num">{run.new}</span> neu · <span className="num">{run.scored}/{run.to_score}</span> bewertet
         </span>
       </div>
-      {running && run.to_score > 0 && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-indigo-100">
-          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
-        </div>
-      )}
       {run.portals && Object.keys(run.portals).length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {Object.entries(run.portals).map(([id, p]) => (
-            <span
-              key={id}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${
-                p.state === "läuft" ? "bg-indigo-100 text-accent-hover" : p.state === "fehler" ? "bg-amber-100 text-amber-800" : p.found ? "bg-ok-bg text-ok-text" : "bg-chip text-muted"
-              }`}
-              title={p.state === "fehler" ? "Portal hat geblockt oder Fehler geliefert" : p.found ? "" : "keine Treffer oder für diesen Standort nicht zuständig"}
-            >
-              {p.state === "läuft" && <RefreshCw size={10} className="animate-spin" />}
-              {p.label} {p.state !== "läuft" && <span className="opacity-70">{p.found}</span>}
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+          {Object.entries(run.portals).map(([id, p], i) => (
+            <span key={id} className="inline-flex items-center gap-1">
+              {i > 0 && <span className="mr-2 text-line">·</span>}
+              <span className={cn("font-semibold", p.state === "fehler" ? "text-warn" : p.found ? "text-ink" : "text-muted")}>{p.label}</span>
+              {p.state === "läuft" ? (
+                <Loader2 size={12} className="animate-spin text-accent" />
+              ) : p.state === "fehler" ? (
+                <AlertTriangle size={12} className="text-warn" />
+              ) : (
+                <Check size={13} className={p.found ? "text-ok" : "text-muted"} />
+              )}
+              {p.state !== "läuft" && <span className="num text-xs text-muted">{p.found}</span>}
             </span>
           ))}
         </div>
       )}
-      {run.errors?.length > 0 && (
-        <ul className="mt-3 space-y-1 text-xs text-warn">
-          {run.errors.map((e, i) => (
-            <li key={i} className="flex gap-1.5">
-              <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {e}
-            </li>
-          ))}
-        </ul>
+      {running && run.to_score > 0 && (
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
+          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
+        </div>
       )}
+      {run.errors?.length > 0 && (
+        <details className="mt-2 text-xs text-warn">
+          <summary className="cursor-pointer">{run.errors.length} Hinweis(e) von Portalen</summary>
+          <ul className="mt-1 space-y-0.5">{run.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </details>
+      )}
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------ Stellen-Karte
+function PartBars({ parts }) {
+  if (!parts || !Object.keys(parts).length) return <p className="text-xs text-muted">Teil-Scores folgen beim nächsten Aktualisieren.</p>;
+  return (
+    <div className="grid grid-cols-5 gap-2.5">
+      {PARTS.map(([k, label]) => {
+        const v = parts[k] ?? 0;
+        return (
+          <div key={k}>
+            <div className="flex items-baseline justify-between text-[11px] font-medium text-muted">
+              <span>{label}</span>
+              <span className="num">{v}</span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line-soft">
+              <div className={cn("h-full rounded-full", BAR[scoreTone(v)])} style={{ width: `${v}%` }} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
+function JobCard({ j, fresh, onApply, onOpenApp }) {
+  return (
+    <motion.div
+      layout
+      initial={fresh ? { boxShadow: "0 0 0 3px rgba(79,70,229,.45)" } : false}
+      animate={{ boxShadow: "0 0 0 0px rgba(79,70,229,0)" }}
+      transition={{ duration: fresh ? 2.5 : 0 }}
+      className="group rounded-[16px]"
+    >
+      <Card className="flex h-full flex-col px-[18px] py-4 transition-shadow group-hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
+        <div className="flex items-start gap-3.5">
+          <CompanyLogo company={j.company} domain={j.domain} />
+          <div className="min-w-0 flex-1">
+            <div className="line-clamp-2 text-sm font-semibold text-ink" title={j.title}>{j.title}</div>
+            <div className="mt-0.5 truncate text-[13px] text-muted">{j.company} · {(j.location || "–").split(",")[0]}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge>{PORTAL_LABEL[j.portal] || j.portal}</Badge>
+              <span className="num text-xs text-muted">{j.posted_at ? formatDate(j.posted_at, { day: "2-digit", month: "2-digit", year: "2-digit" }) : "–"}</span>
+              {fresh && <Badge tone="accent">neu</Badge>}
+            </div>
+          </div>
+          <ScoreRing score={j.match_score} />
+        </div>
+        {/* Begründung + Teil-Scores klappen beim Überfahren auf */}
+        <div className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-300 group-hover:grid-rows-[1fr] group-focus-within:grid-rows-[1fr]">
+          <div className="overflow-hidden">
+            <div className="mt-3 border-t border-line-soft pt-3">
+              <p className="mb-3 text-[13px] leading-snug text-ink-2">{j.match_reason || "Noch nicht bewertet."}</p>
+              <PartBars parts={j.parts} />
+            </div>
+          </div>
+        </div>
+        <div className="mt-auto flex items-center justify-end gap-2 pt-3">
+          {j.url && (
+            <a href={j.url} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-muted hover:bg-chip hover:text-ink">
+              <ExternalLink size={14} /> Anzeige
+            </a>
+          )}
+          {j.application ? (
+            <Button variant="secondary" className="h-8 text-[13px]" onClick={onOpenApp}>{j.application.status}</Button>
+          ) : (
+            <Button variant="soft" icon={Send} className="h-8 text-[13px]" onClick={onApply}>Bewerben</Button>
+          )}
+        </div>
+      </Card>
+    </motion.div>
+  );
+}
+
+// ------------------------------------------------------------------ Tabellenzeile
+function TableRow({ j, fresh, open, onToggle, onApply, onOpenApp }) {
+  return (
+    <>
+      <tr className={cn("cursor-pointer transition hover:bg-page", fresh && "bg-accent-soft")} onClick={onToggle}>
+        <td className="px-4 py-3"><ScoreRing score={j.match_score} size={40} /></td>
+        <td className="px-4 py-3">
+          <div className="font-semibold text-ink">{j.title}</div>
+          <div className="text-muted">{j.company}</div>
+        </td>
+        <td className="px-4 py-3 text-ink-2">{(j.location || "–").split(",")[0]}</td>
+        <td className="px-4 py-3"><Badge>{PORTAL_LABEL[j.portal] || j.portal}</Badge></td>
+        <td className="num px-4 py-3 text-[13px] whitespace-nowrap text-muted">{j.posted_at ? formatDate(j.posted_at, { day: "2-digit", month: "2-digit", year: "numeric" }) : "–"}</td>
+        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-end gap-1">
+            {j.url && (
+              <a href={j.url} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-muted hover:bg-chip hover:text-ink" title="Anzeige öffnen">
+                <ExternalLink size={16} />
+              </a>
+            )}
+            {j.application ? (
+              <Button variant="secondary" className="h-8 text-[13px]" onClick={onOpenApp}>{j.application.status}</Button>
+            ) : (
+              <Button variant="soft" icon={Send} className="h-8 text-[13px]" onClick={onApply}>Bewerben</Button>
+            )}
+          </div>
+        </td>
+      </tr>
+      {open && (
+        <tr className="bg-page">
+          <td />
+          <td colSpan={5} className="px-4 pt-1 pb-4">
+            <p className="mb-3 text-[13px] text-ink-2"><span className="font-semibold text-ink">Warum dieser Score: </span>{j.match_reason || "Noch nicht bewertet."}</p>
+            <div className="max-w-2xl"><PartBars parts={j.parts} /></div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Seite
 export default function JobRadar() {
   const navigate = useNavigate();
   const [trackers, setTrackers] = useState(null); // null = lädt noch
   const [sources, setSources] = useState([]);
   const [activeId, setActiveId] = useState(null);
-  const [jobs, setJobs] = useState([]);
+  const [jobs, setJobs] = useState(null);
   const [run, setRun] = useState(null);
   const [modal, setModal] = useState(null);
+  const [error, setError] = useState("");
+  const [view, setView] = useState(() => localStorage.getItem("radar-view") || "cards");
+  const [expanded, setExpanded] = useState(null);
+  const [fresh, setFresh] = useState(new Set());
+  const knownIds = useRef(null);
   const [params, setParams] = useSearchParams();
+  // Filter
+  const [q, setQ] = useState("");
+  const [minScore, setMinScore] = useState(0);
+  const [portals, setPortals] = useState([]);
+  const [city, setCity] = useState("");
+  const [days, setDays] = useState(0);
+  const [onlyNew, setOnlyNew] = useState(false);
+
+  useEffect(() => localStorage.setItem("radar-view", view), [view]);
 
   // Command-Palette "Neuen Tracker anlegen" -> /stellen?neu=1 öffnet den Dialog
   useEffect(() => {
@@ -200,11 +308,6 @@ export default function JobRadar() {
       setParams({}, { replace: true });
     }
   }, [params, setParams]);
-  const [error, setError] = useState("");
-  const [q, setQ] = useState("");
-  const [minScore, setMinScore] = useState(0);
-  const [portal, setPortal] = useState("");
-  const [expanded, setExpanded] = useState(null);
 
   const loadTrackers = useCallback(async () => {
     const ts = await api.get("/api/trackers");
@@ -223,11 +326,23 @@ export default function JobRadar() {
 
   const loadJobs = useCallback(async (id) => {
     if (!id) return setJobs([]);
-    setJobs(await api.get(`/api/trackers/${id}/jobs`));
+    const list = await api.get(`/api/trackers/${id}/jobs`);
+    // neue Stellen seit dem letzten Laden kurz hervorheben
+    if (knownIds.current) {
+      const added = list.filter((j) => !knownIds.current.has(j.id)).map((j) => j.id);
+      if (added.length) {
+        setFresh((f) => new Set([...f, ...added]));
+        setTimeout(() => setFresh((f) => new Set([...f].filter((x) => !added.includes(x)))), 8000);
+      }
+    }
+    knownIds.current = new Set(list.map((j) => j.id));
+    setJobs(list);
   }, []);
 
   useEffect(() => {
     if (!activeId) return;
+    knownIds.current = null;
+    setJobs(null);
     setExpanded(null);
     loadJobs(activeId).catch((e) => setError(e.message));
     api.get(`/api/trackers/${activeId}/status`).then(setRun);
@@ -246,11 +361,12 @@ export default function JobRadar() {
   }, [run?.state, activeId, loadJobs, loadTrackers]);
 
   const active = trackers?.find((t) => t.id === activeId);
+  const running = run?.state === "running";
 
-  const refresh = async (rescore = false) => {
+  const refresh = async () => {
     setError("");
     try {
-      setRun(await api.post(`/api/trackers/${activeId}/run${rescore ? "?rescore=true" : ""}`));
+      setRun(await api.post(`/api/trackers/${activeId}/run`));
     } catch (e) {
       setError(e.message);
     }
@@ -273,25 +389,35 @@ export default function JobRadar() {
     }
   };
 
+  const all = jobs || [];
+  const portalsInJobs = [...new Set(all.map((j) => j.portal))];
+  const cities = [...new Set(all.map((j) => (j.location || "").split(",")[0].trim()).filter(Boolean))].sort();
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return jobs.filter(
-      (j) =>
+    const now = Date.now();
+    return all.filter((j) => {
+      const created = j.created_at ? new Date(j.created_at).getTime() : 0;
+      const posted = j.posted_at ? new Date(j.posted_at).getTime() : created;
+      return (
         (!minScore || (j.match_score ?? -1) >= minScore) &&
-        (!portal || j.portal === portal) &&
+        (!portals.length || portals.includes(j.portal)) &&
+        (!city || (j.location || "").split(",")[0].trim() === city) &&
+        (!days || now - posted <= days * DAY) &&
+        (!onlyNew || now - created <= DAY || fresh.has(j.id)) &&
         (!needle || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(needle))
-    );
-  }, [jobs, q, minScore, portal]);
+      );
+    });
+  }, [all, q, minScore, portals, city, days, onlyNew, fresh]);
 
-  const portalsInJobs = [...new Set(jobs.map((j) => j.portal))];
-  const running = run?.state === "running";
+  const resetFilters = () => {
+    setQ(""); setMinScore(0); setPortals([]); setCity(""); setDays(0); setOnlyNew(false);
+  };
+  const filtersActive = q || minScore || portals.length || city || days || onlyNew;
 
   return (
     <>
       <PageHeader title="Stellen-Radar" subtitle="Alle Portale unter einem Dach – dedupliziert und per KI gegen dein Profil bewertet.">
-        <Button icon={Plus} onClick={() => setModal({})}>
-          Neuer Tracker
-        </Button>
+        <Button icon={Plus} onClick={() => setModal({})}>Neuer Tracker</Button>
       </PageHeader>
 
       <div className="space-y-5">
@@ -300,109 +426,139 @@ export default function JobRadar() {
         {trackers === null ? (
           <PageSkeleton />
         ) : trackers.length === 0 ? (
-          <Card>
-            <div className="flex flex-col items-center py-12 text-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <Radar size={22} />
-              </div>
-              <h3 className="font-semibold">Noch kein Tracker</h3>
-              <p className="mt-1 max-w-md text-sm text-muted">
-                Ein Tracker ist ein gespeicherter Suchauftrag: Suchbegriffe, Standorte, Vertragsart und Portale.
-              </p>
-              <Button className="mt-5" icon={Plus} onClick={() => setModal({})}>
-                Ersten Tracker anlegen
-              </Button>
-            </div>
-          </Card>
+          <EmptyState icon={Radar} title="Noch kein Tracker" text="Ein Tracker ist ein gespeicherter Suchauftrag: Suchbegriffe, Standorte, Vertragsart und Portale." action="Ersten Tracker anlegen" onAction={() => setModal({})} />
         ) : (
           <>
-            <div className="flex flex-wrap gap-2">
+            {/* Tracker-Tabs */}
+            <div className="flex flex-wrap items-center gap-2">
               {trackers.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setActiveId(t.id)}
-                  className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition ${
-                    t.id === activeId ? "border-accent bg-white text-accent-hover shadow-sm" : "border-line bg-white/60 text-ink-2 hover:bg-white"
-                  }`}
+                  className={cn(
+                    "flex h-10 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition",
+                    t.id === activeId ? "border-accent-line bg-accent-soft text-accent-hover" : "border-line bg-white text-ink-2 hover:border-accent-line"
+                  )}
                 >
                   {t.name}
-                  <span className={`num rounded-full px-2 py-0.5 text-xs ${t.id === activeId ? "bg-accent-soft text-accent-hover" : "bg-chip"}`}>{t.job_count}</span>
+                  <span className={cn("num rounded-md px-1.5 py-0.5 text-xs", t.id === activeId ? "bg-white text-accent-hover" : "bg-chip text-muted")}>{t.job_count}</span>
                 </button>
               ))}
             </div>
 
             {active && (
-              <Card>
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{active.name}</div>
-                    <div className="mt-0.5 truncate text-sm text-muted">
-                      {[active.keywords, active.location, active.contract_type, active.field].filter(Boolean).join(" · ")}
-                    </div>
-                  </div>
-                  <div className="text-right text-sm">
-                    <div className="font-semibold text-ok-text"><span className="num">{active.top_count}</span> Top-Treffer</div>
-                    <div className="text-xs text-muted">Score ≥ 70</div>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" icon={Pencil} onClick={() => setModal(active)} title="Bearbeiten" />
-                    <Button variant="ghost" icon={Trash2} onClick={remove} title="Löschen" />
-                  </div>
-                  <Button icon={RefreshCw} loading={running} onClick={() => refresh(false)}>
-                    {running ? "Läuft …" : "Jetzt aktualisieren"}
-                  </Button>
+              <Card className="flex flex-wrap items-center gap-4 px-5 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-ink">{active.name}</div>
+                  <div className="mt-0.5 truncate text-sm text-muted">{[active.keywords, active.location, active.contract_type, active.field].filter(Boolean).join(" · ")}</div>
                 </div>
+                <div className="text-right text-sm">
+                  <div className="font-semibold text-ok-text"><span className="num">{active.top_count}</span> Top-Treffer</div>
+                  <div className="text-xs text-muted">Score ≥ 70</div>
+                </div>
+                <div className="flex gap-1">
+                  <Button variant="ghost" icon={Pencil} onClick={() => setModal(active)} title="Tracker bearbeiten" />
+                  <Button variant="ghost" icon={Trash2} onClick={remove} title="Tracker löschen" />
+                </div>
+                <Button icon={RefreshCw} loading={running} onClick={refresh}>{running ? "Läuft …" : "Jetzt aktualisieren"}</Button>
               </Card>
             )}
 
             <RunPanel run={run} />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative min-w-[240px] flex-1">
+            {/* Filterleiste + Ansicht */}
+            <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+              <div className="relative min-w-[200px] flex-1">
                 <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-                <Input className="pl-9" placeholder="Firma, Titel oder Ort suchen" value={q} onChange={(e) => setQ(e.target.value)} />
+                <Input className="pl-9" placeholder="Firma, Titel oder Ort" value={q} onChange={(e) => setQ(e.target.value)} />
               </div>
-              <Select className="w-44" value={minScore} onChange={(e) => setMinScore(Number(e.target.value))}>
-                <option value={0}>Alle Scores</option>
-                <option value={50}>Score ≥ 50</option>
-                <option value={70}>Score ≥ 70</option>
-                <option value={85}>Score ≥ 85</option>
+              <label className="flex items-center gap-2.5 text-[13px] text-ink-2">
+                <span className="label-caps">Score ≥</span>
+                <input type="range" min={0} max={95} step={5} value={minScore} onChange={(e) => setMinScore(Number(e.target.value))} className="w-28 accent-[#4F46E5]" aria-label="Mindest-Score" />
+                <span className="num w-7 text-right font-semibold text-ink">{minScore}</span>
+              </label>
+              <Select className="w-40" value={city} onChange={(e) => setCity(e.target.value)} aria-label="Ort">
+                <option value="">Alle Orte</option>
+                {cities.map((c) => <option key={c}>{c}</option>)}
               </Select>
-              <Select className="w-40" value={portal} onChange={(e) => setPortal(e.target.value)}>
-                <option value="">Alle Portale</option>
-                {portalsInJobs.map((p) => (
-                  <option key={p} value={p}>
-                    {PORTAL_LABEL[p] || p}
-                  </option>
+              <Select className="w-36" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Datum">
+                <option value={0}>Jedes Datum</option>
+                <option value={7}>Letzte 7 Tage</option>
+                <option value={14}>Letzte 14 Tage</option>
+                <option value={30}>Letzte 30 Tage</option>
+              </Select>
+              <button
+                onClick={() => setOnlyNew(!onlyNew)}
+                className={cn("h-10 rounded-[10px] border px-3 text-[13px] font-semibold", onlyNew ? "border-accent-line bg-accent-soft text-accent-hover" : "border-line text-ink-2")}
+              >
+                Nur neue
+              </button>
+              <div className="ml-auto flex rounded-[10px] border border-line bg-page p-0.5">
+                {[["cards", "Karten", LayoutGrid], ["table", "Tabelle", Rows3], ["map", "Karte", MapIcon]].map(([v, label, Icon]) => (
+                  <button
+                    key={v}
+                    onClick={() => setView(v)}
+                    className={cn("flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold", view === v ? "bg-white text-ink shadow-[var(--shadow-card)]" : "text-muted hover:text-ink")}
+                  >
+                    <Icon size={14} /> {label}
+                  </button>
                 ))}
-              </Select>
-              <span className="text-sm text-muted">
-                <span className="num">{filtered.length}</span> von <span className="num">{jobs.length}</span> Stellen
-              </span>
-            </div>
+              </div>
+              <div className="flex w-full flex-wrap items-center gap-1.5">
+                <span className="label-caps mr-1">Portale</span>
+                {portalsInJobs.map((p) => {
+                  const on = portals.includes(p);
+                  return (
+                    <button
+                      key={p}
+                      onClick={() => setPortals(on ? portals.filter((x) => x !== p) : [...portals, p])}
+                      className={cn("rounded-full border px-2.5 py-0.5 text-xs font-semibold", on ? "border-accent bg-accent text-white" : "border-line text-ink-2 hover:border-accent-line")}
+                    >
+                      {PORTAL_LABEL[p] || p}
+                    </button>
+                  );
+                })}
+                <span className="ml-auto text-[13px] text-muted">
+                  <span className="num">{filtered.length}</span> von <span className="num">{all.length}</span> Stellen
+                  {filtersActive ? <button onClick={resetFilters} className="ml-3 font-semibold text-accent hover:text-accent-hover">Filter zurücksetzen</button> : null}
+                </span>
+              </div>
+            </Card>
 
-            <div className="overflow-hidden rounded-[16px] border border-line bg-card shadow-[var(--shadow-card)]">
-              {filtered.length === 0 ? (
-                <div className="p-12 text-center text-sm text-muted">
-                  {jobs.length ? "Keine Stellen für diese Filter." : "Noch keine Stellen – „Jetzt aktualisieren“ startet die Suche."}
-                </div>
-              ) : (
+            {/* Ergebnisse */}
+            {jobs === null ? (
+              <div className="grid gap-4 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[150px] rounded-[16px]" />)}</div>
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon={Search}
+                title={all.length ? "Keine Stellen für diese Filter" : "Noch keine Stellen"}
+                text={all.length ? "Lockere die Filter, um mehr Stellen zu sehen." : "„Jetzt aktualisieren“ startet die Suche auf allen Portalen."}
+                action={all.length ? "Filter zurücksetzen" : "Jetzt aktualisieren"}
+                onAction={all.length ? resetFilters : refresh}
+              />
+            ) : view === "cards" ? (
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <AnimatePresence initial={false}>
+                  {filtered.slice(0, 120).map((j) => (
+                    <JobCard key={j.id} j={j} fresh={fresh.has(j.id)} onApply={() => apply(j)} onOpenApp={() => navigate(`/bewerbungen/${j.application.id}`)} />
+                  ))}
+                </AnimatePresence>
+                {filtered.length > 120 && <p className="text-sm text-muted md:col-span-2">Die ersten 120 Stellen werden angezeigt – Filter grenzen weiter ein.</p>}
+              </div>
+            ) : view === "table" ? (
+              <Card className="overflow-hidden">
                 <table className="w-full text-sm">
-                  <thead className="border-b border-line bg-page text-left text-xs font-medium tracking-wide text-muted uppercase">
-                    <tr>
-                      <th className="w-16 px-4 py-3">Score</th>
-                      <th className="px-4 py-3">Stelle</th>
-                      <th className="px-4 py-3">Ort</th>
-                      <th className="px-4 py-3">Portal</th>
-                      <th className="px-4 py-3">Datum</th>
-                      <th className="w-48 px-4 py-3" />
+                  <thead className="border-b border-line bg-page text-left">
+                    <tr className="[&>th]:label-caps [&>th]:px-4 [&>th]:py-3">
+                      <th className="w-16">Score</th><th>Stelle</th><th>Ort</th><th>Portal</th><th>Datum</th><th className="w-48" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line-soft">
                     {filtered.map((j) => (
-                      <FragmentRow
+                      <TableRow
                         key={j.id}
-                        job={j}
+                        j={j}
+                        fresh={fresh.has(j.id)}
                         open={expanded === j.id}
                         onToggle={() => setExpanded(expanded === j.id ? null : j.id)}
                         onApply={() => apply(j)}
@@ -411,8 +567,12 @@ export default function JobRadar() {
                     ))}
                   </tbody>
                 </table>
-              )}
-            </div>
+              </Card>
+            ) : (
+              <Suspense fallback={<Skeleton className="h-[560px] rounded-[16px]" />}>
+                <RadarMap jobs={filtered} onApply={apply} onOpenApp={(j) => navigate(`/bewerbungen/${j.application.id}`)} />
+              </Suspense>
+            )}
           </>
         )}
       </div>
@@ -428,56 +588,6 @@ export default function JobRadar() {
             setActiveId(t.id);
           }}
         />
-      )}
-    </>
-  );
-}
-
-function FragmentRow({ job: j, open, onToggle, onApply, onOpenApp }) {
-  return (
-    <>
-      <tr className="cursor-pointer transition hover:bg-page" onClick={onToggle}>
-        <td className="px-4 py-3">
-          <ScoreBadge score={j.match_score} />
-        </td>
-        <td className="px-4 py-3">
-          <div className="font-medium text-ink">{j.title}</div>
-          <div className="text-muted">{j.company}</div>
-        </td>
-        <td className="px-4 py-3 text-ink-2">{j.location}</td>
-        <td className="px-4 py-3">
-          <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${PORTAL_CLS[j.portal] || "bg-chip text-ink-2"}`}>
-            {PORTAL_LABEL[j.portal] || j.portal}
-          </span>
-        </td>
-        <td className="num px-4 py-3 text-[13px] whitespace-nowrap text-muted">{j.posted_at ? new Date(j.posted_at).toLocaleDateString("de-CH") : "–"}</td>
-        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center justify-end gap-1">
-            {j.url && (
-              <a href={j.url} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-muted hover:bg-chip hover:text-ink-2" title="Anzeige öffnen">
-                <ExternalLink size={16} />
-              </a>
-            )}
-            {j.application ? (
-              <button onClick={onOpenApp} className="rounded-lg bg-ok-bg px-3 py-1.5 text-xs font-medium text-ok-text hover:bg-emerald-100">
-                {j.application.status}
-              </button>
-            ) : (
-              <Button icon={Send} className="px-3 py-1.5 text-xs" onClick={onApply}>
-                Bewerben
-              </Button>
-            )}
-          </div>
-        </td>
-      </tr>
-      {open && (
-        <tr className="bg-page">
-          <td />
-          <td colSpan={5} className="px-4 pt-1 pb-4 text-sm text-ink-2">
-            <span className="font-medium text-ink-2">Warum dieser Score: </span>
-            {j.match_reason || "Noch nicht bewertet."}
-          </td>
-        </tr>
       )}
     </>
   );
