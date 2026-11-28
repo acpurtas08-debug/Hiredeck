@@ -80,13 +80,17 @@ def generate(
     temperature: float = 0.7,
     use_cache: bool = True,
     max_retries: int = 5,
+    fast: bool = False,
 ) -> Any:
-    """Schickt einen Prompt an Gemini. Gibt str zurück, bei json_mode ein dict/list."""
+    """Schickt einen Prompt an Gemini. Gibt str zurück, bei json_mode ein dict/list.
+
+    fast=True: zuerst das schnelle Modell (GEMINI_FALLBACK_MODEL), z. B. für Massen-Scoring.
+    """
     client = _get_client()
     from google.genai import types
 
     key = hashlib.sha256(
-        json.dumps([GEMINI_MODEL, system, prompt, json_mode, temperature]).encode()
+        json.dumps([GEMINI_MODEL, system, prompt, json_mode, temperature, fast]).encode()
     ).hexdigest()
     cache_file = _cache_path(key)
     if use_cache and cache_file.exists():
@@ -100,6 +104,8 @@ def generate(
 
     # Abwechselnd Haupt- und Ausweichmodell: bei Überlastung sofort umschalten
     models = [GEMINI_MODEL] + ([GEMINI_FALLBACK_MODEL] if GEMINI_FALLBACK_MODEL else [])
+    if fast:
+        models.reverse()
     delay = 2.0
     last_err: Exception | None = None
     for attempt in range(max_retries):

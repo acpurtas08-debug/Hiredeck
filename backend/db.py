@@ -1,10 +1,14 @@
 """SQLite-Datenbank (data/app.db) und Datenmodelle."""
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 from config import DB_PATH
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
 
 engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
 
@@ -13,7 +17,7 @@ class Profile(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     data_json: str = "{}"  # strukturiertes Profil aus dem CV
     goals_json: str = "{}"  # Zielrollen, Branchen, Regionen, Zeitraum
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class Tracker(SQLModel, table=True):
@@ -25,7 +29,7 @@ class Tracker(SQLModel, table=True):
     location: str = ""
     contract_type: str = ""  # Praktikum / Werkstudent / Vollzeit
     portals: str = ""  # kommagetrennt
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class Job(SQLModel, table=True):
@@ -41,7 +45,7 @@ class Job(SQLModel, table=True):
     dedup_key: str = Field(index=True)
     match_score: Optional[int] = None
     match_reason: str = ""
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class Application(SQLModel, table=True):
@@ -52,7 +56,7 @@ class Application(SQLModel, table=True):
     cover_letter: str = ""
     cv_json: str = "{}"
     approved: bool = False
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 def init_db() -> None:

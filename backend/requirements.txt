@@ -4,3 +4,6 @@ sqlmodel>=0.0.22
 python-dotenv>=1.0
 google-genai>=1.0
 python-multipart>=0.0.9
+pypdf>=5.0
+python-jobspy>=1.1
+requests>=2.31

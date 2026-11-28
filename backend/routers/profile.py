@@ -1,0 +1,52 @@
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel
+
+import llm
+import profile_store
+from agents import cv_parser
+from config import DATA_DIR
+
+router = APIRouter(prefix="/api/profile", tags=["Profil"])
+CV_PATH = DATA_DIR / "cv.pdf"
+
+
+@router.get("")
+def get_profile():
+    data, goals, updated = profile_store.load()
+    return {
+        "cv_available": CV_PATH.exists(),
+        "data": data,
+        "goals": goals,
+        "updated_at": updated.isoformat() if updated else None,
+    }
+
+
+@router.post("/cv")
+async def upload_cv(file: UploadFile = File(...)):
+    if not (file.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(400, "Bitte eine PDF-Datei hochladen.")
+    CV_PATH.write_bytes(await file.read())
+    return {"ok": True}
+
+
+@router.post("/parse")
+def parse_cv():
+    if not CV_PATH.exists():
+        raise HTTPException(404, "Kein Lebenslauf unter data/cv.pdf gefunden.")
+    try:
+        data = cv_parser.parse_cv(CV_PATH)
+    except llm.LLMError as e:
+        raise HTTPException(503, str(e))
+    profile_store.save(data=data)
+    return get_profile()
+
+
+class ProfileUpdate(BaseModel):
+    data: dict | None = None
+    goals: dict | None = None
+
+
+@router.put("")
+def update_profile(body: ProfileUpdate):
+    profile_store.save(data=body.data, goals=body.goals)
+    return get_profile()
