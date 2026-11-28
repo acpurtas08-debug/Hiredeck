@@ -368,7 +368,7 @@ export default function JobRadar() {
                         open={expanded === j.id}
                         onToggle={() => setExpanded(expanded === j.id ? null : j.id)}
                         onApply={() => apply(j)}
-                        onOpenApp={() => navigate("/bewerbungen")}
+                        onOpenApp={() => navigate(`/bewerbungen/${j.application.id}`)}
                       />
                     ))}
                   </tbody>

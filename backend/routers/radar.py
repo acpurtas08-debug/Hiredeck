@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 import radar
-from db import Application, Job, Tracker, engine, utcnow
+from db import Application, Job, Tracker, engine
 from sources import DEFAULT_SOURCES, SOURCES
 
 router = APIRouter(prefix="/api", tags=["Stellen-Radar"])
@@ -119,30 +119,3 @@ def get_job(job_id: int):
             raise HTTPException(404, "Stelle nicht gefunden")
         return j.model_dump()
 
-
-class ApplicationIn(BaseModel):
-    job_id: int
-
-
-@router.post("/applications")
-def create_application(body: ApplicationIn):
-    with Session(engine) as s:
-        if not s.get(Job, body.job_id):
-            raise HTTPException(404, "Stelle nicht gefunden")
-        existing = s.exec(select(Application).where(Application.job_id == body.job_id)).first()
-        if existing:
-            return existing.model_dump()
-        a = Application(job_id=body.job_id, status="In Vorbereitung", updated_at=utcnow())
-        s.add(a)
-        s.commit()
-        s.refresh(a)
-        return a.model_dump()
-
-
-@router.get("/applications")
-def list_applications():
-    with Session(engine) as s:
-        rows = s.exec(select(Application, Job).join(Job, Job.id == Application.job_id)).all()
-        return [
-            {**a.model_dump(), "job": j.model_dump(exclude={"description"})} for a, j in rows
-        ]

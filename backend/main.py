@@ -5,11 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 import llm
 from config import FRONTEND_PORT
 from db import init_db
-from routers import profile, radar
+from routers import applications, profile, radar
 
 app = FastAPI(title="Bewerbungscockpit API")
 app.include_router(profile.router)
 app.include_router(radar.router)
+app.include_router(applications.router)
 
 app.add_middleware(
     CORSMiddleware,

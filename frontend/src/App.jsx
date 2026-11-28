@@ -4,6 +4,7 @@ import { Briefcase, KanbanSquare, MessagesSquare, Radar, UserRound } from "lucid
 import Profile from "./pages/Profile.jsx";
 import JobRadar from "./pages/JobRadar.jsx";
 import Applications from "./pages/Applications.jsx";
+import ApplicationDetail from "./pages/ApplicationDetail.jsx";
 import Interview from "./pages/Interview.jsx";
 
 const NAV = [
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/profil" element={<Profile />} />
           <Route path="/stellen" element={<JobRadar />} />
           <Route path="/bewerbungen" element={<Applications />} />
+          <Route path="/bewerbungen/:id" element={<ApplicationDetail />} />
           <Route path="/interview" element={<Interview />} />
         </Routes>
       </main>

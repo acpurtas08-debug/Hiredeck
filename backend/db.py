@@ -53,14 +53,39 @@ class Application(SQLModel, table=True):
     job_id: Optional[int] = Field(default=None, foreign_key="job.id")
     # Entdeckt, In Vorbereitung, Freigegeben, Abgeschickt, Interview, Angebot, Absage
     status: str = "Entdeckt"
-    cover_letter: str = ""
+    cover_letter: str = ""  # JSON: {subject, salutation, paragraphs[], closing}
     cv_json: str = "{}"
+    language: str = ""
+    changes_json: str = "[]"  # was der Agent angepasst hat
+    fact_check_json: str = "{}"
+    files_json: str = "{}"  # erzeugte Dateien nach Freigabe
     approved: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"]
+
+
+def _add_missing_columns() -> None:
+    """Mini-Migration: neue Modellfelder als Spalten an bestehende Tabellen anhängen."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in existing:
+                    coltype = col.type.compile(engine.dialect)
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {coltype}'))
 
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    _add_missing_columns()
 
 
 def get_session():
