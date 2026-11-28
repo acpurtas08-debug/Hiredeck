@@ -85,6 +85,23 @@ class InterviewSession(SQLModel, table=True):
     finished_at: Optional[datetime] = None
 
 
+class Mail(SQLModel, table=True):
+    """Klassifizierte Mails – nur lokal gespeichert."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    gmail_id: str = Field(index=True, unique=True)
+    sender: str = ""
+    subject: str = ""
+    received_at: str = ""
+    snippet: str = ""
+    relevant: bool = False
+    category: str = ""
+    summary: str = ""
+    company: str = ""
+    application_id: Optional[int] = Field(default=None, foreign_key="application.id")
+    status_change: str = ""  # z. B. "Abgeschickt → Interview"
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"]
 
 

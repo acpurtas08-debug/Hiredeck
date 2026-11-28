@@ -4,6 +4,7 @@ import { CheckCircle2, FileText, KanbanSquare } from "lucide-react";
 import PageHeader from "../components/PageHeader.jsx";
 import { Button, Card, ErrorBox } from "../components/ui.jsx";
 import { api } from "../api.js";
+import GmailSync from "../components/GmailSync.jsx";
 
 export const STATUSES = ["Entdeckt", "In Vorbereitung", "Freigegeben", "Abgeschickt", "Interview", "Angebot", "Absage"];
 const COLORS = {
@@ -78,8 +79,9 @@ export default function Applications() {
   return (
     <>
       <PageHeader title="Bewerbungen" subtitle="Pipeline von „Entdeckt“ bis „Angebot“. Karten per Drag & Drop verschieben, Klick öffnet die Unterlagen." />
-      <div className="p-8">
+      <div className="space-y-5 p-8">
         <ErrorBox>{error}</ErrorBox>
+        <GmailSync apps={apps || []} onStatusChanged={() => api.get("/api/applications").then(setApps)} />
         {apps === null ? (
           <p className="text-sm text-slate-500">Lade …</p>
         ) : apps.length === 0 ? (

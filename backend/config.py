@@ -19,7 +19,9 @@ GEMINI_TIMEOUT_S = max(10, int(os.getenv("GEMINI_TIMEOUT_S", "20")))  # Gemini-M
 # Wird automatisch genutzt, wenn das Hauptmodell überlastet ist (503/504/Timeout)
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()
 
-BACKEND_PORT = int(os.getenv("BACKEND_PORT", "8000"))
+GMAIL_CREDENTIALS_PATH = os.getenv("GMAIL_CREDENTIALS_PATH", "data/credentials.json").strip()
+
+BACKEND_PORT =int(os.getenv("BACKEND_PORT", "8000"))
 FRONTEND_PORT = int(os.getenv("FRONTEND_PORT", "3000"))
 
 DB_PATH = DATA_DIR / "app.db"

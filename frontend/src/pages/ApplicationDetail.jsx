@@ -6,6 +6,7 @@ import {
 import { Button, Card, ErrorBox, Field, Input, Select, TextArea } from "../components/ui.jsx";
 import { api } from "../api.js";
 import { STATUSES } from "./Applications.jsx";
+import { MailList } from "../components/GmailSync.jsx";
 
 const lines = (arr) => (arr || []).join("\n");
 const fromLines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -166,8 +167,11 @@ export default function ApplicationDetail() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
+  const [mails, setMails] = useState([]);
+
   useEffect(() => {
     api.get(`/api/applications/${id}`).then(setApp).catch((e) => setError(e.message));
+    api.get(`/api/mail?application_id=${id}`).then(setMails).catch(() => {});
   }, [id]);
 
   const run = async (label, fn) => {
@@ -324,6 +328,14 @@ export default function ApplicationDetail() {
                         <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
                         Freigegeben. Die Chrome-Erweiterung kann die Bewerbung jetzt ausfüllen – auf „Absenden“ klickst du selbst.
                       </div>
+                      <a
+                        href="http://localhost:8000/demo/bewerbungsformular"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mb-3 inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
+                      >
+                        <ExternalLink size={12} /> Ausfüllen am Demo-Formular testen
+                      </a>
                       <div className="grid grid-cols-2 gap-2">
                         {FILES.map(([k, label, ext]) =>
                           app.files?.[k] ? (
@@ -366,6 +378,12 @@ export default function ApplicationDetail() {
                         <li key={i}>{c}</li>
                       ))}
                     </ul>
+                  </Card>
+                )}
+
+                {mails.length > 0 && (
+                  <Card title="E-Mails (Gmail-Sync)">
+                    <MailList mails={mails} />
                   </Card>
                 )}
 

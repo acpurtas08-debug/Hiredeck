@@ -1,6 +1,6 @@
 # Bewerbungscockpit
 
-KI-Agent für die Jobsuche: Stellen-Radar über mehrere Portale, angepasste Bewerbungsunterlagen mit Freigabe, Autofill per Browser-Erweiterung, Status-Tracking über Gmail und ein Multi-Agenten-Interview-Simulator mit 3D-Avatar.
+KI-Agent für die Jobsuche: Stellen-Radar über mehrere Portale, angepasste Bewerbungsunterlagen mit Freigabe, Autofill per Browser-Erweiterung, Status-Tracking über Gmail und ein Multi-Agenten-Interview-Simulator mit sprechendem Avatar.
 
 Kursprojekt „Experimenting with AI Tools“, Universität St. Gallen, HS26.
 
@@ -8,19 +8,48 @@ Projektbeschreibung und Architektur: siehe `CLAUDE.md`.
 
 ## Setup (Windows)
 
-Voraussetzungen: Python 3.11+, Node 18+, Git.
+Voraussetzungen: Python 3.11+, Node 18+, Git, Google Chrome.
 
 1. **Gemini-Key holen:** Google AI Studio → „Get API key“ (kostenlos, ohne Kreditkarte). Dort auch den Namen des aktuellen Flash-Modells ablesen.
-2. **`.env` füllen:** `.env.example` nach `.env` kopieren und `GEMINI_API_KEY` und `GEMINI_MODEL` eintragen. Lebenslauf als `data/cv.pdf` ablegen.
-3. **Installieren + starten:** `start.bat` doppelklicken. Beim ersten Start werden Python- und Node-Pakete installiert.
-4. **Öffnen:** http://localhost:3000 (API-Doku: http://localhost:8000/docs). Unten links in der Sidebar zeigt die App, ob Backend und Gemini verbunden sind.
-5. **Interview-Simulator:** in **Google Chrome** öffnen (Spracherkennung + Sprachausgabe über die Web Speech API). Mikrofon erlauben, Headset empfohlen. Ohne Mikrofon geht der Modus „Nur Text“.
-6. **Chrome-Erweiterung laden:** folgt in Schritt 5 (`chrome://extensions` → Entwicklermodus → „Entpackte Erweiterung laden“ → Ordner `extension/`).
+2. **`.env` füllen:** `.env.example` nach `.env` kopieren und `GEMINI_API_KEY`, `GEMINI_MODEL` (und optional `GEMINI_FALLBACK_MODEL`, ein schnelles Lite-Modell) eintragen. Lebenslauf als `data/cv.pdf` ablegen.
+3. **Installieren + starten:** `start.bat` doppelklicken. Beim ersten Start werden Python- und Node-Pakete installiert. Danach http://localhost:3000 öffnen (API-Doku: http://localhost:8000/docs).
+4. **Chrome-Erweiterung laden:** `chrome://extensions` → oben rechts „Entwicklermodus“ an → „Entpackte Erweiterung laden“ → Ordner `extension/` wählen → Puzzle-Symbol → Bewerbungscockpit anpinnen.
+5. **Gmail verbinden (optional):** einmalig OAuth-Datei anlegen, siehe unten. Dann unter „Bewerbungen“ → „Mit Gmail verbinden“.
+
+Interview-Simulator in **Google Chrome** nutzen (Spracherkennung + Sprachausgabe über die Web Speech API). Mikrofon erlauben, Headset empfohlen. Ohne Mikrofon geht der Modus „Nur Text“.
+
+## Chrome-Erweiterung
+
+1. Im Cockpit Unterlagen generieren, prüfen und **freigeben**.
+2. Die offizielle Bewerbungsseite öffnen (zum Üben: http://localhost:8000/demo/bewerbungsformular).
+3. Erweiterungs-Symbol klicken → Bewerbung wählen (passende wird automatisch vorgeschlagen) → **„Bewerbungscockpit ausfüllen“**.
+4. Name, Kontakt, Adresse, LinkedIn, Motivationstext und die PDFs (Lebenslauf, Anschreiben) werden eingetragen und **grün markiert**. Unklare Felder ordnet Gemini zu; Anrede, Eintrittsdatum, Einwilligungen u. Ä. bleiben bewusst leer.
+5. Alles prüfen – **auf „Absenden“ klickst du selbst.** Die Erweiterung schickt nie etwas ab.
+
+Hinweis: Die Erweiterung braucht nur Zugriff auf den aktiven Tab (nach Klick) und auf `localhost:8000`. Das Backend muss laufen.
+
+## Gmail einrichten (einmalig, kostenlos)
+
+Die App liest Mails nur (Scope `gmail.readonly`), klassifiziert sie lokal mit Gemini und aktualisiert den Status im Kanban (Eingangsbestätigung → Abgeschickt, Einladung/Online-Test → Interview, Absage, Angebot). Mail-Inhalte bleiben in `data/app.db`.
+
+1. https://console.cloud.google.com → oben „Projekt auswählen“ → **Neues Projekt** „Bewerbungscockpit“ (keine Abrechnung nötig).
+2. **APIs & Dienste → Bibliothek** → „Gmail API“ → **Aktivieren**.
+3. **Google Auth Platform / OAuth-Zustimmungsbildschirm** → Erste Schritte: App-Name „Bewerbungscockpit“, deine E-Mail als Support-Adresse, Zielgruppe **Extern** → Erstellen.
+4. **Zielgruppe → Testnutzer** → die Gmail-Adresse hinzufügen, an die deine Bewerbungsantworten gehen.
+5. **Clients → Client erstellen** → Anwendungstyp **Desktop-App** → Erstellen → **JSON herunterladen** → als `data/credentials.json` speichern.
+6. Im Cockpit unter „Bewerbungen“ **„Mit Gmail verbinden“** → im Browser das Konto wählen. Warnung „Google hat diese App nicht überprüft“ → „Weiter“ (es ist deine eigene App) → Lesezugriff erlauben.
+7. **„Jetzt synchronisieren“** prüft die Mails der letzten 60 Tage.
+
+Im Testmodus läuft die Anmeldung nach 7 Tagen ab – dann einfach erneut verbinden.
 
 ## Struktur
 
 ```
-backend/    FastAPI, SQLite (data/app.db), Gemini-Client (llm.py), agents/, prompts/
-frontend/   Vite + React + Tailwind, Sidebar mit 4 Bereichen
-data/       persönliche Daten, nicht im Repo
+backend/    FastAPI, SQLite (data/app.db), Gemini-Client (llm.py)
+  agents/   cv_parser, matcher, writer, research, planner, interviewer, evaluator, mail_classifier
+  prompts/  System-Prompts aller Agenten als Markdown
+  sources/  Jobportale (LinkedIn/Indeed/Glassdoor via JobSpy, jobs.ch)
+frontend/   Vite + React + Tailwind
+extension/  Chrome-Erweiterung (Manifest V3)
+data/       persönliche Daten, Token, Datenbank – nicht im Repo
 ```

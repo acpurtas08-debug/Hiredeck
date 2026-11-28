@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon48.png" alt="" />
+      <div>
+        <div class="title">Bewerbungscockpit</div>
+        <div class="sub">Formular ausfüllen – Absenden machst du selbst</div>
+      </div>
+    </header>
+
+    <main>
+      <div id="status" class="status">Verbinde mit dem lokalen Backend …</div>
+
+      <label for="app">Freigegebene Bewerbung</label>
+      <select id="app" disabled></select>
+      <div id="match" class="hint"></div>
+
+      <button id="fill" disabled>Bewerbungscockpit ausfüllen</button>
+      <div id="result" class="result"></div>
+    </main>
+
+    <footer>
+      Füllt Name, Kontakt, Motivation und PDFs aus und markiert die Felder grün. <b>Es wird nichts abgeschickt.</b>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>
