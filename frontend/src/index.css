@@ -114,3 +114,9 @@ body {
   from { background-position: 100% 0; }
   to { background-position: -150% 0; }
 }
+
+/* KPI-Wert hat sich live geändert */
+@keyframes kpiglow {
+  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45); }
+  100% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); }
+}

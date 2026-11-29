@@ -1,4 +1,6 @@
 import AgentRun from "../components/agent/AgentRun.jsx";
+import AgentNetwork from "../components/AgentNetwork.jsx";
+import { useFeed } from "../lib/live.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -31,9 +33,17 @@ function summaryText(s) {
 }
 
 function Kpi({ k, i }) {
+  // Wert ändert sich live -> kurz aufleuchten
+  const prev = useRef(k.value);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (prev.current !== k.value) setFlash((f) => f + 1);
+    prev.current = k.value;
+  }, [k.value]);
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: i * 0.04 }}>
-      <Card className="rounded-[var(--radius-tile)] px-[18px] py-4">
+      <motion.div key={flash} animate={flash ? { scale: [1, 1.035, 1] } : {}} transition={{ duration: 0.5 }}>
+      <Card className={cn("rounded-[var(--radius-tile)] px-[18px] py-4 transition-shadow duration-700", flash && "animate-[kpiglow_1.4s_ease-out]")}>
         <div className="text-xs font-medium text-muted">{k.label}</div>
         <div className="mt-2 flex items-end justify-between gap-2">
           <NumberTicker value={k.value} className="text-[30px] leading-none font-semibold tracking-[-0.03em] text-ink" />
@@ -41,6 +51,7 @@ function Kpi({ k, i }) {
         </div>
         <div className="mt-1.5 truncate text-xs font-medium text-ok-text">{k.delta}</div>
       </Card>
+      </motion.div>
     </motion.div>
   );
 }
@@ -78,23 +89,23 @@ function JobRow({ j, i, onApply, busy }) {
   );
 }
 
-function ActivityFeed() {
+function ActivityFeed({ onNew }) {
   const navigate = useNavigate();
   const [events, setEvents] = useState(null);
-  const lastId = useRef(0);
-
-  const load = useCallback(async () => {
-    const list = await api.get(`/api/events?limit=7`).catch(() => null);
-    if (!list) return;
-    lastId.current = list[0]?.id || lastId.current;
-    setEvents(list);
-  }, []);
+  const [fresh, setFresh] = useState(new Set());
 
   useEffect(() => {
-    load();
-    const t = setInterval(load, 5000); // Polling alle 5 s
-    return () => clearInterval(t);
-  }, [load]);
+    api.get(`/api/events?limit=7`).then(setEvents).catch(() => setEvents([]));
+  }, []);
+
+  // neue Einträge kommen per Server-Sent Events (kein Polling mehr)
+  const onItem = useCallback((item) => {
+    setEvents((list) => (list && !list.some((e) => e.id === item.id) ? [item, ...list].slice(0, 7) : list));
+    setFresh((f) => new Set(f).add(item.id));
+    setTimeout(() => setFresh((f) => { const n = new Set(f); n.delete(item.id); return n; }), 2200);
+    onNew?.();
+  }, [onNew]);
+  useFeed(onItem);
 
   const today = new Date().toDateString();
   return (
@@ -129,7 +140,7 @@ function ActivityFeed() {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.25 }}
                   onClick={() => e.link && navigate(e.link)}
-                  className={cn("flex gap-3 border-t border-line-soft py-2.5", e.link && "cursor-pointer hover:bg-page/70")}
+                  className={cn("flex gap-3 border-t border-line-soft py-2.5 transition-colors duration-1000", e.link && "cursor-pointer hover:bg-page/70", fresh.has(e.id) && "bg-accent-soft/80")}
                 >
                   <div className="num w-10 shrink-0 pt-0.5 text-xs text-muted">{d.toDateString() === today ? formatTime(e.created_at) : formatDate(e.created_at)}</div>
                   <div className="min-w-0">
@@ -160,7 +171,14 @@ export default function CommandCenter() {
   const [error, setError] = useState("");
 
   const [scanRuns, setScanRuns] = useState([]);
+  const refreshTimer = useRef(null);
   const load = useCallback(() => api.get("/api/dashboard").then(setData).catch((e) => setError(e.message)), []);
+
+  // neue Agenten-Ereignisse -> KPIs kurz danach neu laden (gebündelt)
+  const refreshSoon = useCallback(() => {
+    clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(load, 1500);
+  }, [load]);
 
   useEffect(() => {
     load();
@@ -268,8 +286,10 @@ export default function CommandCenter() {
             data.top_jobs.map((j, i) => <JobRow key={j.id} j={j} i={i} onApply={apply} busy={applying === j.id} />)
           )}
         </Card>
-        <ActivityFeed />
+        <ActivityFeed onNew={refreshSoon} />
       </div>
+
+      <AgentNetwork />
 
       {/* Pipeline */}
       <Card className="px-[22px] py-5">

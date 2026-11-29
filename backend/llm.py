@@ -89,6 +89,7 @@ def generate(
     max_retries: int = 5,
     fast: bool = False,
     label: str = "",
+    agent: str = "Gemini",
 ) -> Any:
     """Schickt einen Prompt an Gemini. Gibt str zurück, bei json_mode ein dict/list.
 
@@ -96,7 +97,7 @@ def generate(
     label: erscheint als Live-Schritt im laufenden Agent-Run (z. B. "Plane 7 Interviewphasen").
     """
     if label and runs.current():
-        with runs.step(label, kind="think", agent="Gemini") as st:
+        with runs.step(label, kind="think", agent=agent) as st:
             result = _generate(prompt, system, json_mode, temperature, use_cache, max_retries, fast)
             st.done(_LAST_INFO.get("info", ""))
             return result

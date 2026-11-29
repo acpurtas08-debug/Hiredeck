@@ -89,7 +89,7 @@ def briefing(job: dict, sources: list[dict], hits: list[dict]) -> dict:
         f"SUCHTREFFER (nur Kontext, nicht zitierfähig):\n{json.dumps([{k: h.get(k) for k in ('title', 'snippet', 'date')} for h in hits[:20]], ensure_ascii=False)}"
     )
     b = llm.generate(prompt, system=llm.load_prompt("prep_briefing"), json_mode=True, temperature=0.2,
-                     label=f"Briefing-Agent: Firmenprofil aus {len(sources)} Quellen", use_cache=False)
+                     label=f"Briefing-Agent: Firmenprofil aus {len(sources)} Quellen", use_cache=False, agent="Recherche")
     valid = {s["id"] for s in sources} | {"allgemein"}
     # Aussagen ohne gültige Quelle fliegen raus (nichts erfinden)
     for k in FACT_KEYS:
@@ -151,7 +151,7 @@ def questions(job: dict, profile: dict, goals: dict, b: dict) -> dict:
     prompt = (f"STELLE:\n{job.get('title')} bei {job.get('company')} ({job.get('location')})\n{(job.get('description') or '')[:3500]}\n\n"
               f"PROFIL:\n{_profile_text(profile, goals)}\n\nBRIEFING:\n{_brief_text(b)}")
     res = llm.generate(prompt, system=llm.load_prompt("prep_questions"), json_mode=True, temperature=0.4,
-                       label="Fragen-Agent: Top-15-Fragen mit Antwortskizzen aus deinem Lebenslauf", use_cache=False)
+                       label="Fragen-Agent: Top-15-Fragen mit Antwortskizzen aus deinem Lebenslauf", use_cache=False, agent="Coach")
     qs = [q for q in res.get("questions") or [] if isinstance(q, dict) and q.get("q")]
     for i, q in enumerate(qs):
         q["id"] = f"q{i + 1}"
@@ -164,7 +164,7 @@ def coach(job: dict, profile: dict, goals: dict, b: dict) -> dict:
     prompt = (f"STELLE:\n{job.get('title')} bei {job.get('company')} ({job.get('location')})\n{(job.get('description') or '')[:3000]}\n\n"
               f"PROFIL:\n{_profile_text(profile, goals)}\n\nBRIEFING:\n{_brief_text(b)}")
     res = llm.generate(prompt, system=llm.load_prompt("prep_coach"), json_mode=True, temperature=0.5,
-                       label="Story-Agent: STAR-Geschichten, Elevator Pitch und Lernkarten", use_cache=False)
+                       label="Story-Agent: STAR-Geschichten, Elevator Pitch und Lernkarten", use_cache=False, agent="Coach")
     for i, c in enumerate(res.get("flashcards") or []):
         c["id"] = f"f{i + 1}"
     for i, s in enumerate(res.get("stories") or []):

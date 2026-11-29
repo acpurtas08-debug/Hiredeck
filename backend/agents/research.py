@@ -76,7 +76,7 @@ def run(job: dict, profile_brief: str, language: str, read_pages: int = 6) -> di
         f"GELESENE SEITEN ({len(pages)}, Auszüge):\n{json.dumps(pages, ensure_ascii=False)}"
     )
     briefing = llm.generate(prompt, system=llm.load_prompt("research"), json_mode=True, temperature=0.3,
-                            label=f"Erstelle Research-Briefing aus {len(hits)} Treffern und {len(pages)} Seiten")
+                            label=f"Erstelle Research-Briefing aus {len(hits)} Treffern und {len(pages)} Seiten", agent="Recherche")
     briefing["search_hits"] = len(hits)
     briefing["pages_read"] = [{"url": p["url"], "title": p["title"]} for p in pages]
     briefing["markdown"] = to_markdown(briefing, job)

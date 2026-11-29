@@ -20,7 +20,7 @@ def parse_cv(path: Path) -> dict:
         raise llm.LLMError("Aus dem PDF ließ sich kaum Text lesen (eingescanntes Bild?).")
     return llm.generate(
         f"Lebenslauf-Rohtext:\n\"\"\"\n{text[:MAX_CHARS]}\n\"\"\"",
-        system=llm.load_prompt("cv_parser"), label="Extrahiere strukturiertes Profil aus dem Lebenslauf",
+        system=llm.load_prompt("cv_parser"), label="Extrahiere strukturiertes Profil aus dem Lebenslauf", agent="CV-Parser",
         json_mode=True,
         temperature=0.1,
     )

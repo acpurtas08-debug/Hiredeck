@@ -2,6 +2,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import Sidebar from "./components/Sidebar.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
+import LiveBar from "./components/LiveBar.jsx";
 import CommandCenter from "./pages/CommandCenter.jsx";
 import Profile from "./pages/Profile.jsx";
 import JobRadar from "./pages/JobRadar.jsx";
@@ -28,6 +29,7 @@ export default function App() {
       <Sidebar />
       <main className="min-w-0 flex-1">
         <div className="mx-auto w-full max-w-[1400px] px-9 pt-7 pb-12">
+          <LiveBar />
           {/* sanfter Seitenübergang: Fade + 8px Slide, 200 ms */}
           <motion.div key={"/" + location.pathname.split("/")[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
             <Routes location={location}>

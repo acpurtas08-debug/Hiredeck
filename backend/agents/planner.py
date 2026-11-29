@@ -17,7 +17,7 @@ def run(job: dict, profile: dict, research: dict, language: str, minutes: int, p
         f"RESEARCH:\n{json.dumps(slim_research, ensure_ascii=False)}"
     )
     plan = llm.generate(prompt, system=llm.load_prompt("planner"), json_mode=True, temperature=0.6, use_cache=False,
-                        label="Plane Interviewer und 7 Interviewphasen")
+                        label="Plane Interviewer und 7 Interviewphasen", agent="Planer")
     return normalize(plan, minutes, panel)
 
 
