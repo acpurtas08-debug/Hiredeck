@@ -4,6 +4,7 @@ import { Gauge, Loader2, Mic, MicOff, Pause, Play, Send, Settings2, Square, X } 
 import AgentRun from "../components/agent/AgentRun.jsx";
 import { newRunId } from "../lib/runs.js";
 import Stage3D from "../components/room/Stage3D.jsx";
+import { createHeadQueue, loadHeadTTS, VOICES, warmup } from "../lib/headtts.js";
 import Avatar from "../components/Avatar.jsx";
 import { api } from "../api.js";
 import { createRecognizer, createSpeechQueue, loadVoices, pickVoices, recognitionSupported, watchVoice } from "../lib/speech.js";
@@ -17,7 +18,7 @@ const ACKS = {
 };
 
 const SETTINGS_KEY = "interview_settings";
-const DEFAULTS = { rate: 1.12, silenceMs: 800, interrupt: false, debug: false, room3d: true, webcam: true };
+const DEFAULTS = { rate: 1.12, silenceMs: 800, interrupt: false, debug: false, room3d: true, webcam: true, headtts: true };
 const loadSettings = () => {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
@@ -48,6 +49,9 @@ export default function InterviewRoom() {
   const [settings, setSettings] = useState(loadSettings);
   const [stage, setStage] = useState({ state: "loading", progress: 0 }); // 3D-Avatare: loading | ready | failed
   const stageRef = useRef(null);
+  const [tts, setTts] = useState({ state: "off", progress: 0 }); // HeadTTS (nur Englisch): off | loading | ready | failed
+  const engineRef = useRef("speech"); // speech = Chrome-Stimme, headtts = Kokoro im Browser
+  const slowRef = useRef(0);
   const [showSettings, setShowSettings] = useState(false);
   const [timing, setTiming] = useState(null); // letzte Latenzmessung
   const [timings, setTimings] = useState([]);
@@ -109,6 +113,37 @@ export default function InterviewRoom() {
     return () => clearTimeout(t);
   }, [stage.state, settings.room3d]);
 
+  // Englisch im 3D-Raum: Kokoro-Stimme (HeadTTS) laden, Bestätigungen + Eröffnung vorab als Audio erzeugen
+  useEffect(() => {
+    if (stage.state !== "ready" || iv?.language !== "en" || !settings.headtts || !settings.room3d || tts.state !== "off") return undefined;
+    let dead = false;
+    setTts({ state: "loading", progress: 0 });
+    const timeout = setTimeout(() => !dead && setTts((t) => (t.state === "loading" ? { state: "failed", progress: 0 } : t)), 240000);
+    (async () => {
+      try {
+        await loadHeadTTS({ audioCtx: stageRef.current?.getHead(0)?.audioCtx, onProgress: (v) => !dead && setTts({ state: "loading", progress: v }) });
+        const speed = settingsRef.current.rate;
+        const people = iv.plan?.interviewers || [];
+        for (const p of people) await warmup(ACKS.en, { voice: VOICES[p.gender === "f" ? "f" : "m"], speed });
+        for (const o of iv.plan?.opening || []) {
+          const g = people[o.speaker]?.gender === "f" ? "f" : "m";
+          const sentences = o.text.match(/[^.!?]+[.!?]+["”]?\s*/g)?.map((s) => s.trim()) || [];
+          await warmup([o.text, ...sentences], { voice: VOICES[g], speed });
+        }
+        if (dead) return;
+        engineRef.current = "headtts";
+        setTts({ state: "ready", progress: 1 });
+      } catch (e) {
+        console.warn("HeadTTS nicht verfügbar, nutze Chrome-Stimme:", e);
+        if (!dead) setTts({ state: "failed", progress: 0 });
+      }
+    })();
+    return () => {
+      dead = true;
+      clearTimeout(timeout);
+    };
+  }, [stage.state, iv, settings.headtts, settings.room3d]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const plan = iv?.plan;
   const interviewers = plan?.interviewers || [];
 
@@ -122,7 +157,21 @@ export default function InterviewRoom() {
   const newQueue = () => {
     queueRef.current?.cancel();
     stageRef.current?.stopAll();
-    const q = createSpeechQueue({ rate: settingsRef.current.rate, language: ivRef.current?.language });
+    const q = engineRef.current === "headtts"
+      ? createHeadQueue({
+          getHead: (i) => stageRef.current?.getHead(i),
+          getHeads: () => stageRef.current?.getHeads() || [],
+          speed: settingsRef.current.rate,
+          // Schutz: Kokoro auf diesem Rechner zu langsam -> ab dem nächsten Beitrag Chrome-Stimme
+          onSynthTime: (ms) => {
+            if (ms > 4000) slowRef.current += 1;
+            if (slowRef.current >= 2 && engineRef.current === "headtts") {
+              engineRef.current = "speech";
+              setTts({ state: "slow", progress: 1 });
+            }
+          },
+        })
+      : createSpeechQueue({ rate: settingsRef.current.rate, language: ivRef.current?.language });
     queueRef.current = q;
     return q;
   };
@@ -137,13 +186,14 @@ export default function InterviewRoom() {
     lineRef.current = next;
     setLine(next);
     q.add(text, {
+      speaker,
       voice: voicesRef.current[speaker],
       gender: person.gender,
       onStart: () => {
         if (turnRef.current !== token) return;
         setTalking(true);
         setSpokenTo(base);
-        stageRef.current?.speak(speaker, text, settingsRef.current.rate);
+        if (engineRef.current !== "headtts") stageRef.current?.speak(speaker, text, settingsRef.current.rate);
         onStart?.();
       },
       onBoundary: (i) => {
@@ -155,7 +205,7 @@ export default function InterviewRoom() {
         if (turnRef.current !== token) return;
         setTalking(false);
         setSpokenTo(base + text.length);
-        stageRef.current?.stop(speaker);
+        if (engineRef.current !== "headtts") stageRef.current?.stop(speaker);
       },
     });
   };
@@ -591,6 +641,12 @@ export default function InterviewRoom() {
                   </button>
                 ))}
               </div>
+              {tts.state === "loading" && (
+                <p className="text-sm text-slate-400">
+                  Kokoro-Stimme wird geladen (einmalig, danach im Browser gespeichert) … <span className="font-mono">{Math.round(tts.progress * 100)} %</span>
+                </p>
+              )}
+              {tts.state === "failed" && <p className="text-xs text-amber-300">Kokoro-Stimme nicht verfügbar – es spricht die Chrome-Stimme.</p>}
               {use3d && stage.state === "loading" && (
                 <p className="text-sm text-slate-400">
                   3D-Raum und Avatare werden geladen … <span className="font-mono">{Math.round(stage.progress * 100)} %</span>
@@ -598,7 +654,7 @@ export default function InterviewRoom() {
               )}
               <button
                 onClick={start}
-                disabled={waiting || (use3d && stage.state === "loading")}
+                disabled={waiting || (use3d && stage.state === "loading") || tts.state === "loading"}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-8 py-3 text-base font-semibold shadow-lg shadow-indigo-500/30 hover:bg-indigo-400 disabled:opacity-60"
               >
                 {waiting && <Loader2 size={16} className="animate-spin" />} Interview starten
@@ -719,6 +775,12 @@ export default function InterviewRoom() {
 
       {settings.webcam && !["intro", "finishing"].includes(status) && <SelfView />}
 
+      {tts.state === "slow" && status !== "intro" && (
+        <div className="fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-full bg-amber-500/20 px-4 py-1.5 text-xs text-amber-200 backdrop-blur">
+          Kokoro-Stimme ist auf diesem Rechner zu langsam – ab jetzt spricht die Chrome-Stimme.
+        </div>
+      )}
+
       {/* Bericht wird erstellt: Live-Schritte des Bewertungs-Agenten */}
       {status === "finishing" && reportRun && (
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/80 p-6 backdrop-blur-sm">
@@ -791,6 +853,13 @@ function SettingsPanel({ settings, setSettings }) {
         <span>
           <span className="text-slate-200">3D-Raum mit Avataren</span>
           <span className="block text-[11px] text-slate-500">Aus = schlanker 2D-Avatar (schwächere Laptops). Wirkt nach Neuladen der Seite.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2.5">
+        <input type="checkbox" checked={settings.headtts} onChange={(e) => set("headtts", e.target.checked)} className="mt-0.5 accent-indigo-400" />
+        <span>
+          <span className="text-slate-200">Englisch: Kokoro-Stimme (HeadTTS)</span>
+          <span className="block text-[11px] text-slate-500">Neuronale Stimme im Browser mit exaktem Lip-Sync. Lädt einmalig ca. 330 MB, braucht 3D-Raum. Wirkt nach Neuladen.</span>
         </span>
       </label>
       <label className="flex items-center gap-2.5">

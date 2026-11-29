@@ -30,6 +30,8 @@ Avatar-Quellen (Beispiel-Avatare aus dem TalkingHead-Repo, `frontend/public/avat
 
 Beide nur für dieses nicht-kommerzielle Uni-Projekt verwenden.
 
+**Englische Interviews:** neuronale Kokoro-Stimme über [HeadTTS](https://github.com/met4citizen/HeadTTS) (MIT, Dateien in `frontend/public/headtts/`) mit exaktem Lip-Sync. Läuft komplett im Browser (WebGPU, sonst WASM). Beim ersten Mal lädt der Browser das Modell (ca. 300 MB von HuggingFace, Bibliothek vom jsDelivr-CDN), danach aus dem Cache. Es werden nur Modelldateien geladen, kein Gesprächstext verlässt den Rechner. Kurze Bestätigungen und Begrüssung/Firmenvorstellung werden vorab erzeugt. Ist die Stimme auf dem Rechner zu langsam (zweimal über 4 s), schaltet der Raum automatisch auf die Chrome-Stimme um. Abschaltbar unter Zahnrad → „Englisch: Kokoro-Stimme“.
+
 ## Interview-Vorbereitung
 
 Sidebar → „Interview-Vorbereitung“ (oder „Vorbereiten“ im Stellen-Radar bzw. „Interview vorbereiten“ in der Bewerbung): Recherche-, Briefing-, Faktencheck-, Fragen- und Story-Agent arbeiten live sichtbar. Jede Firmenaussage trägt eine Quelle (Link + Datum); was nicht belegt ist, wird entfernt bzw. als „Nicht gefunden – im Interview nachfragen“ markiert. Fortschritt steigt mit abgehakten Fragen, Lernkarten, Geschichten und Checkliste. Export als PDF.

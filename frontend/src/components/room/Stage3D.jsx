@@ -56,6 +56,8 @@ const Stage3D = forwardRef(function Stage3D(
     speak: (i, text, rate) => speakSentence(heads.current[i], text, { rate, language }),
     stop: (i) => stopSpeaking(heads.current[i]),
     stopAll: () => heads.current.forEach(stopSpeaking),
+    getHead: (i) => heads.current[i],
+    getHeads: () => heads.current,
     greet: () =>
       heads.current.forEach((h, i) => {
         h?.lookAtCamera(900);
