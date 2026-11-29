@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Bewerbungscockpit – Ausfüllen",
+  "name": "HireDeck – Ausfüllen",
   "version": "1.1.0",
-  "description": "Füllt Bewerbungsformulare mit freigegebenen Unterlagen aus dem lokalen Bewerbungscockpit aus. Schickt nie selbst ab.",
+  "description": "Füllt Bewerbungsformulare mit freigegebenen Unterlagen aus dem lokalen HireDeck aus. Schickt nie selbst ab.",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Bewerbungscockpit ausfüllen",
+    "default_title": "Mit HireDeck ausfüllen",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },

@@ -1,0 +1,12 @@
+node_modules/
+record/frames/
+record/profile/
+record/interview_id.txt
+out/
+
+out/tmp/
+record/check/
+record/*.log
+# Aufnahmen enthalten persönliche Daten, Musik ist Drittlizenz – lokal behalten
+public/clips/
+public/music.mp3

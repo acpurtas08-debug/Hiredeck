@@ -58,10 +58,10 @@ export default function Sidebar() {
     <nav aria-label="Hauptnavigation" className="sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-[22px] bg-nav px-3.5 py-[22px]">
       <div className="flex items-center gap-2.5 px-2">
         <div className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-[linear-gradient(135deg,#6366F1,#22D3EE)] text-[15px] font-bold text-white">
-          B
+          H
         </div>
         <div>
-          <div className="text-sm font-bold text-nav-brand">Bewerbungscockpit</div>
+          <div className="text-sm font-bold text-nav-brand">HireDeck</div>
           <div className="text-[11px] text-nav-muted">KI-Jobsuche</div>
         </div>
       </div>

@@ -157,16 +157,14 @@ def questions(job: dict, profile: dict, goals: dict, b: dict) -> dict:
         q["id"] = f"q{i + 1}"
         if q.get("group") not in ("fit", "cv", "technical", "market"):
             q["group"] = "fit"
-    return {"fit": res.get("fit") or {}, "questions": qs[:15]}
+    return {"questions": qs[:15]}
 
 
 def coach(job: dict, profile: dict, goals: dict, b: dict) -> dict:
     prompt = (f"STELLE:\n{job.get('title')} bei {job.get('company')} ({job.get('location')})\n{(job.get('description') or '')[:3000]}\n\n"
               f"PROFIL:\n{_profile_text(profile, goals)}\n\nBRIEFING:\n{_brief_text(b)}")
     res = llm.generate(prompt, system=llm.load_prompt("prep_coach"), json_mode=True, temperature=0.5,
-                       label="Story-Agent: STAR-Geschichten, Elevator Pitch und Lernkarten", use_cache=False, agent="Coach")
-    for i, c in enumerate(res.get("flashcards") or []):
-        c["id"] = f"f{i + 1}"
+                       label="Story-Agent: STAR-Geschichten aus deinen Stationen", use_cache=False, agent="Coach")
     for i, s in enumerate(res.get("stories") or []):
         s["id"] = f"s{i + 1}"
     return res
@@ -184,13 +182,8 @@ def run(job: dict, profile: dict, goals: dict) -> dict:
         "sources": [{k: s.get(k) for k in ("id", "url", "title", "domain", "date", "retrieved")} for s in sources],
         "briefing": b,
         "factcheck": fc,
-        "fit": q["fit"],
         "questions": q["questions"],
         "stories": c.get("stories") or [],
-        "pitch": c.get("pitch") or {},
-        "flashcards": c.get("flashcards") or [],
-        "ask": c.get("ask") or [],
-        "checklist": c.get("checklist") or {},
         "generated_at": date.today().isoformat(),
     }
 

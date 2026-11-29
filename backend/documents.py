@@ -371,7 +371,7 @@ def report_pdf(path: Path, company: str, title: str, rep: dict, evals: list) -> 
 
 
 def prep_pdf(path: Path, company: str, title: str, data: dict) -> None:
-    """Interview-Vorbereitung als PDF (Briefing mit Quellen, Fragen, Story-Bank, Pitch, Lernkarten, Checkliste)."""
+    """Interview-Vorbereitung als PDF (Briefing mit Quellen, Rolle, Fragen, Story-Bank)."""
     pdf = _PDF(compact=True)
     src = {s["id"]: s for s in data.get("sources") or []}
 
@@ -400,11 +400,6 @@ def prep_pdf(path: Path, company: str, title: str, data: dict) -> None:
     if b.get("tasks"):
         pdf.section("Typische Aufgaben")
         pdf.bullets(b["tasks"])
-    fit = data.get("fit") or {}
-    if fit:
-        pdf.section("Deine Passung")
-        pdf.bullets([f"Stärke: {x.get('title')} – {x.get('evidence')} ({x.get('link')})" for x in fit.get("strengths") or []]
-                    + [f"Schwachstelle: {x.get('gap')} – Strategie: {x.get('strategy')}" for x in fit.get("gaps") or []])
     groups = {"fit": "Fit & Motivation", "cv": "Lebenslauf", "technical": "Fachlich", "market": "Markt"}
     pdf.section("Top-Fragen mit Antwortskizze")
     for q in data.get("questions") or []:
@@ -423,20 +418,6 @@ def prep_pdf(path: Path, company: str, title: str, data: dict) -> None:
             pdf.multi_cell(0, 4.6, f"{st.get('title')} – {st.get('station')}", new_x="LMARGIN", new_y="NEXT")
             pdf.bullets([f"S: {st.get('situation')}", f"T: {st.get('task')}", f"A: {st.get('action')}", f"R: {st.get('result')}",
                          f"Passt zu: {st.get('question')}"])
-    p = data.get("pitch") or {}
-    if p:
-        pdf.section("Elevator Pitch")
-        pdf.bullets([f"30 s: {p.get('s30', '')}", f"60 s: {p.get('s60', '')}"])
-    if data.get("flashcards"):
-        pdf.section("Fachkarten")
-        pdf.bullets([f"{c.get('front')} – {c.get('back')}" for c in data["flashcards"]])
-    if data.get("ask"):
-        pdf.section("Fragen an den Interviewer")
-        pdf.bullets([f"{a.get('q')} ({a.get('why')})" for a in data["ask"]])
-    cl = data.get("checklist") or {}
-    if cl:
-        pdf.section("Checkliste für den Tag")
-        pdf.bullets([x for x in [*(cl.get("documents") or []), cl.get("dress") or "", *(cl.get("read_before") or []), *(cl.get("other") or [])] if x])
     if data.get("sources"):
         pdf.section("Quellen")
         pdf.bullets([f"{s['id']}: {s.get('title')} – {s.get('url')} ({s.get('date') or 'abgerufen ' + (s.get('retrieved') or '')})" for s in data["sources"] if s.get("url")])

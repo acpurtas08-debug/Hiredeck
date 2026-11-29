@@ -22,14 +22,12 @@ router = APIRouter(prefix="/api/prep", tags=["prep"])
 
 
 def _total(data: dict) -> int:
-    cl = data.get("checklist") or {}
-    return (len(data.get("questions") or []) + len(data.get("flashcards") or []) + len(data.get("stories") or [])
-            + sum(len(cl.get(k) or []) for k in ("documents", "read_before", "other")))
+    return len(data.get("questions") or []) + len(data.get("stories") or [])
 
 
 def _pct(data: dict, progress: dict) -> int:
     total = _total(data)
-    done = sum(1 for k, v in progress.items() if v in (True, "known", "done"))
+    done = sum(1 for k, v in progress.items() if k[:2] in ("q:", "s:") and v in (True, "done"))
     return min(100, round(done / total * 100)) if total else 0
 
 
@@ -123,7 +121,7 @@ def _run(pid: int) -> None:
             fc = data.get("factcheck") or {}
             events.log("Recherche", f"Vorbereitung {j.company}: {n_src} Quellen gelesen, {len(data['questions'])} Fragen, "
                                     f"{len(fc.get('removed') or [])} unbelegte Aussagen entfernt", f"/vorbereitung/{pid}")
-            runs.finish(f"Vorbereitung fertig · {n_src} Quellen · {len(data['questions'])} Fragen · {len(data['flashcards'])} Lernkarten",
+            runs.finish(f"Vorbereitung fertig · {n_src} Quellen · {len(data['questions'])} Fragen · {len(data['stories'])} Geschichten",
                         f"/vorbereitung/{pid}")
         except Exception as e:  # noqa: BLE001
             p.status = "error"

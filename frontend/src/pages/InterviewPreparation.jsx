@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { motion } from "motion/react";
 import {
   BookOpenCheck, Building2, CalendarDays, Check, ChevronDown, Download, ExternalLink, FileText, Lightbulb, ListChecks,
-  MessageCircleQuestion, Mic, Newspaper, Play, RefreshCw, RotateCcw, Send, Sparkles, Square, Target, Trash2, Users, Volume2,
+  MessageCircleQuestion, Mic, Newspaper, Play, RefreshCw, Send, Sparkles, Square, Trash2, Users, 
 } from "lucide-react";
 import PageHeader, { EmptyState } from "../components/PageHeader.jsx";
 import { Button, Card, ErrorBox, Field, Input, Select } from "../components/ui.jsx";
@@ -12,7 +12,7 @@ import AgentRun from "../components/agent/AgentRun.jsx";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { api } from "../api.js";
 import { newRunId } from "../lib/runs.js";
-import { createRecognizer, recognitionSupported, speak } from "../lib/speech.js";
+import { createRecognizer, recognitionSupported } from "../lib/speech.js";
 import { cn } from "../lib/utils.js";
 
 const MISSING = "Nicht gefunden – im Interview nachfragen";
@@ -76,7 +76,7 @@ function PrepList() {
 
   return (
     <>
-      <PageHeader title="Interview-Vorbereitung" subtitle="Recherche mit Quellen, Top-Fragen mit Antwortskizzen aus deinem Lebenslauf, Story-Bank, Lernkarten und Pitch – pro Stelle." />
+      <PageHeader title="Interview-Vorbereitung" subtitle="Recherche mit Quellen, Top-Fragen mit Antwortskizzen aus deinem Lebenslauf und Story-Bank – pro Stelle." />
       <div className="grid gap-6 xl:grid-cols-5">
         <Card title="Neue Vorbereitung" className="xl:col-span-3">
           <div className="space-y-4">
@@ -91,7 +91,7 @@ function PrepList() {
               </Select>
             </Field>
             <div className="flex items-center justify-between rounded-lg bg-page px-4 py-3 text-sm text-ink-2">
-              <span>5 Agenten: Recherche → Briefing → Faktencheck → Fragen → Story-Bank. Live sichtbar.</span>
+              <span>Recherche → Briefing → Faktencheck → Fragen → Story-Bank. Live sichtbar.</span>
               <Button icon={Sparkles} loading={busy} disabled={!jobId} onClick={() => create(jobId)}>Vorbereitung erstellen</Button>
             </div>
           </div>
@@ -247,14 +247,9 @@ function Bento({ data, progress, setProgress, prepId, company }) {
   const cards = [
     { span: "lg:col-span-7", el: <BriefingCard b={b} src={src} fc={data.factcheck} company={company} /> },
     { span: "lg:col-span-5", el: <NewsCard news={b.news} src={src} /> },
-    { span: "lg:col-span-6", el: <RoleCard b={b} src={src} /> },
-    { span: "lg:col-span-6", el: <FitCard fit={data.fit} /> },
     { span: "lg:col-span-12", el: <QuestionsCard questions={data.questions} progress={progress} setProgress={setProgress} prepId={prepId} /> },
+    { span: "lg:col-span-5", el: <RoleCard b={b} src={src} /> },
     { span: "lg:col-span-7", el: <StoriesCard stories={data.stories} progress={progress} setProgress={setProgress} /> },
-    { span: "lg:col-span-5", el: <PitchCard pitch={data.pitch} /> },
-    { span: "lg:col-span-12", el: <FlashcardsCard cards={data.flashcards} progress={progress} setProgress={setProgress} /> },
-    { span: "lg:col-span-6", el: <AskCard ask={data.ask} /> },
-    { span: "lg:col-span-6", el: <ChecklistCard cl={data.checklist} progress={progress} setProgress={setProgress} /> },
   ];
   return (
     <div className="grid gap-5 lg:grid-cols-12">
@@ -423,28 +418,6 @@ function RoleCard({ b, src }) {
   );
 }
 
-function FitCard({ fit }) {
-  return (
-    <Tile icon={Target} title="Deine Passung">
-      <div className="space-y-2.5">
-        {(fit?.strengths || []).map((s, i) => (
-          <div key={i} className="rounded-[12px] border border-ok-track bg-ok-bg/60 px-3.5 py-2.5">
-            <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ok-text"><Check size={14} /> {s.title}</div>
-            <div className="mt-0.5 text-[13px] text-ink-2">{s.evidence}</div>
-            <div className="text-[12px] text-muted">{s.link}</div>
-          </div>
-        ))}
-        {(fit?.gaps || []).map((g, i) => (
-          <div key={i} className="rounded-[12px] border border-warn-track bg-warn-bg/60 px-3.5 py-2.5">
-            <div className="text-[13.5px] font-semibold text-warn">Mögliche Schwachstelle: {g.gap}</div>
-            <div className="mt-0.5 text-[13px] text-ink-2"><b>Gegenstrategie:</b> {g.strategy}</div>
-          </div>
-        ))}
-      </div>
-    </Tile>
-  );
-}
-
 // ---------------------------------------------------------------- Fragen + Üben
 function QuestionsCard({ questions = [], progress, setProgress, prepId }) {
   const [group, setGroup] = useState("all");
@@ -579,7 +552,7 @@ function Practice({ q, prepId }) {
   );
 }
 
-// ---------------------------------------------------------------- Story-Bank, Pitch
+// ---------------------------------------------------------------- Story-Bank
 function StoriesCard({ stories = [], progress, setProgress }) {
   const [open, setOpen] = useState(stories[0]?.id);
   return (
@@ -615,127 +588,6 @@ function StoriesCard({ stories = [], progress, setProgress }) {
           );
         })}
       </div>
-    </Tile>
-  );
-}
-
-function PitchCard({ pitch = {} }) {
-  const [len, setLen] = useState("s30");
-  const [playing, setPlaying] = useState(false);
-  const stop = useRef(null);
-  useEffect(() => () => stop.current?.(), []);
-  const text = pitch[len] || "";
-  const toggle = () => {
-    if (playing) {
-      stop.current?.();
-      setPlaying(false);
-      return;
-    }
-    setPlaying(true);
-    stop.current = speak(text, { language: "de", rate: 1.05, onEnd: () => setPlaying(false) });
-  };
-  return (
-    <Tile
-      icon={Sparkles}
-      title="Elevator Pitch"
-      action={
-        <div className="flex rounded-lg bg-chip p-0.5 text-[12px]">
-          {[["s30", "30 s"], ["s60", "60 s"]].map(([k, l]) => (
-            <button key={k} onClick={() => setLen(k)} className={cn("rounded-md px-2.5 py-1 font-medium", len === k ? "bg-white text-accent shadow-sm" : "text-muted")}>{l}</button>
-          ))}
-        </div>
-      }
-    >
-      <p className="text-[14px] leading-relaxed text-ink-2">{text || MISSING}</p>
-      <div className="mt-4 flex items-center justify-between">
-        <span className="num text-[11px] text-muted">{text.split(/\s+/).filter(Boolean).length} Wörter</span>
-        <Button variant="secondary" icon={playing ? Square : Volume2} className="h-8 text-xs" disabled={!text} onClick={toggle}>{playing ? "Stopp" : "Vorlesen"}</Button>
-      </div>
-    </Tile>
-  );
-}
-
-// ---------------------------------------------------------------- Lernkarten mit 3D-Flip
-function FlashcardsCard({ cards = [], progress, setProgress }) {
-  const known = cards.filter((c) => progress[`f:${c.id}`] === "known").length;
-  return (
-    <Tile icon={FileText} title="Fachkarten" action={<span className="num text-xs text-muted">{known}/{cards.length} kann ich</span>}>
-      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((c) => <FlipCard key={c.id} c={c} state={progress[`f:${c.id}`]} onMark={(v) => setProgress(`f:${c.id}`, v)} />)}
-      </div>
-    </Tile>
-  );
-}
-
-function FlipCard({ c, state, onMark }) {
-  const [flipped, setFlipped] = useState(false);
-  return (
-    <div className="h-48 [perspective:1000px]">
-      <motion.div
-        className="relative h-full w-full cursor-pointer [transform-style:preserve-3d]"
-        animate={{ rotateY: flipped ? 180 : 0 }}
-        transition={{ duration: 0.55, ease: [0.4, 0.2, 0.2, 1] }}
-        onClick={() => setFlipped(!flipped)}
-      >
-        <div className={cn(
-          "absolute inset-0 flex flex-col rounded-[14px] border p-4 [backface-visibility:hidden]",
-          state === "known" ? "border-ok-track bg-ok-bg/50" : state === "again" ? "border-warn-track bg-warn-bg/50" : "border-line bg-[linear-gradient(160deg,#ffffff,#f3f4ff)]",
-        )}>
-          <span className="label-caps text-[10px]">{c.topic}</span>
-          <p className="mt-2 flex-1 text-[14px] font-semibold text-ink">{c.front}</p>
-          <span className="flex items-center gap-1 text-[11px] text-muted"><RotateCcw size={11} /> umdrehen</span>
-        </div>
-        <div className="absolute inset-0 flex flex-col rounded-[14px] border border-accent-line bg-card p-4 [backface-visibility:hidden] [transform:rotateY(180deg)]">
-          <p className="flex-1 overflow-auto text-[12.5px] leading-relaxed text-ink-2">{c.back}</p>
-          <div className="mt-2 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => { onMark(state === "known" ? null : "known"); setFlipped(false); }} className={cn("flex-1 rounded-md py-1 text-[12px] font-semibold", state === "known" ? "bg-ok text-white" : "bg-ok-bg text-ok-text")}>Kann ich</button>
-            <button onClick={() => { onMark(state === "again" ? null : "again"); setFlipped(false); }} className={cn("flex-1 rounded-md py-1 text-[12px] font-semibold", state === "again" ? "bg-warn text-white" : "bg-warn-bg text-warn")}>Nochmal</button>
-          </div>
-        </div>
-      </motion.div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- Rückfragen, Checkliste
-function AskCard({ ask = [] }) {
-  return (
-    <Tile icon={MessageCircleQuestion} title="Fragen an den Interviewer">
-      <ol className="space-y-2.5">
-        {ask.map((a, i) => (
-          <li key={i} className="flex gap-2.5">
-            <span className="num flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{i + 1}</span>
-            <span className="text-[13.5px]">
-              <span className="font-medium text-ink">{a.q}</span>
-              {a.why && <span className="block text-[12px] text-muted">{a.why}</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Tile>
-  );
-}
-
-function ChecklistCard({ cl = {}, progress, setProgress }) {
-  const sections = [["documents", "Unterlagen"], ["read_before", "Vorher nochmal lesen"], ["other", "Sonstiges"]];
-  return (
-    <Tile icon={ListChecks} title="Checkliste für den Tag">
-      {cl.dress && <div className="mb-3 rounded-[12px] bg-tile px-3.5 py-2.5 text-[13px] text-ink-2"><b className="text-ink">Kleidung:</b> {cl.dress}</div>}
-      {sections.map(([k, label]) => (cl[k] || []).length > 0 && (
-        <div key={k} className="mb-3 last:mb-0">
-          <Sub>{label}</Sub>
-          {(cl[k] || []).map((item, i) => {
-            const key = `c:${k}:${i}`;
-            const ok = progress[key];
-            return (
-              <label key={i} className="flex cursor-pointer items-start gap-2.5 py-1 text-[13.5px]">
-                <input type="checkbox" checked={Boolean(ok)} onChange={() => setProgress(key, ok ? null : true)} className="mt-1 accent-[var(--color-accent)]" />
-                <span className={ok ? "text-muted line-through" : "text-ink-2"}>{item}</span>
-              </label>
-            );
-          })}
-        </div>
-      ))}
     </Tile>
   );
 }
